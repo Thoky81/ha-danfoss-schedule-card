@@ -301,6 +301,18 @@ test('failed valve: next try in tooltip, click the red dot to retry just that va
   assert.deepEqual(plain(calls[0]), ['pyscript', 'climate_schedule_push', { schedule_id: 'obyvak', valve: 'climate.a' }]);
 });
 
+test('unreachable valve: tapping the chip explains why instead of retrying', async () => {
+  const w = env();
+  const since = new Date(); since.setHours(0, 5, 0, 0);
+  const { hass, calls } = hassWith(saved({ status: { 'climate.a': { state: 'error', at: '2026-10-13T08:00:00', msg: 'TimeoutError' } } }),
+    { 'climate.a': { state: 'unavailable', attributes: { friendly_name: 'TRV A' }, last_changed: since.toISOString() } });
+  const { q } = mount(w, {}, hass);
+  assert.equal(q('.sd.retry'), null, 'no retry while HA has no contact');
+  q('.valve.why').click(); await tick();
+  assert.equal(calls.length, 0, 'nothing is sent');
+  assert.match(q('.msg.err').textContent, /TRV A: no contact with Home Assistant since .*00:05.*Wake the valve/);
+});
+
 test('graph: glitch readings are dropped, unavailable leaves a "no data" gap', async () => {
   const w = env(); const { hass } = hassWith(saved(), { 'sensor.t': { state: '21', attributes: {} } });
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const at = (h) => d0.getTime() / 1000 + h * 3600;

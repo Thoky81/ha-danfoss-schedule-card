@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.16.1';
+  const VERSION = '1.19.1';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -188,7 +188,15 @@
       try { await this._hass.callService('pyscript', 'climate_schedule_push', { schedule_id: slug(this._cfg.schedule_id) }); this._toast('Re-sync started'); }
       catch (e) { this._toast('Re-sync failed: ' + errText(e), true); }
     }
-    _toast(text, err = false) { this._msg = { text, err }; clearTimeout(this._mt); this._mt = setTimeout(() => { this._msg = null; this._render(); }, 5000); this._render(); }
+    _toast(text, err = false, ms = 5000) { this._msg = { text, err }; clearTimeout(this._mt); this._mt = setTimeout(() => { this._msg = null; this._render(); }, ms); this._render(); }
+    /* tap on the red dot of a valve HA can't reach: say why nothing happens (no hover tooltip on a phone) */
+    _whyValve(eid) {
+      const st = this._hass?.states[eid];
+      if (!st) return this._toast(`${eid} not found in Home Assistant – check the climates in the card settings.`, true, 10000);
+      const d = new Date(st.last_changed), today = d.toDateString() === new Date().toDateString();
+      const since = (today ? '' : `${d.getDate()}.${d.getMonth() + 1}. `) + fmt(d.getHours() * 60 + d.getMinutes());
+      this._toast(`${st.attributes.friendly_name || eid}: no contact with Home Assistant since ${since}, so nothing can be sent to it. Wake the valve with its button (or take the batteries out for 10 s). The schedule is sent again on its own once it is back.`, true, 12000);
+    }
     _openBoost(cur, presets) {
       this._bo = true; this._bm = 60;
       // a boost should be warm: the warmest preset, or 2° above now if that is higher
@@ -504,7 +512,8 @@
           : `Valve is set to ${sp.toFixed(1)}°`)}">set ${sp.toFixed(1)}°${limited && !off ? ` (${exp < want ? 'max' : 'min'})` : ''}${off ? ' ⚠' : ''}</span>`;
         const bat = this._battery(id);
         const batt = bat == null ? '' : `<span class="bat ${bat < (+this._cfg.battery_low || BATTERY_LOW) ? 'low' : 'ok'}" title="Battery ${Math.round(bat)} %"><i><b style="width:${Math.max(4, Math.min(100, bat))}%"></b></i>${Math.round(bat)}%</span>`;
-        return `<div class="valve" title="${esc(title)}"><span class="sd ${cls}${retry ? ' retry' : ''}"${retry ? ` data-retry="${esc(id)}" role="button" tabindex="0"` : ''}></span>${esc(name)}${temp != null ? `<b>${(+temp).toFixed(1)}°</b>` : ''}${set}${batt}${via ? `<span class="via">${via}</span>` : ''}</div>`;
+        const why = cls === 'err'; // unreachable: a tap explains instead of retrying
+        return `<div class="valve${why ? ' why' : ''}" title="${esc(title)}"${why ? ` data-why="${esc(id)}" role="button" tabindex="0"` : ''}><span class="sd ${cls}${retry ? ' retry' : ''}"${retry ? ` data-retry="${esc(id)}" role="button" tabindex="0"` : ''}></span>${esc(name)}${temp != null ? `<b>${(+temp).toFixed(1)}°</b>` : ''}${set}${batt}${via ? `<span class="via">${via}</span>` : ''}</div>`;
       }).join('');
 
       const savedTxt = !ent ? 'Not saved yet' : dirty ? 'Unsaved changes' : `Saved ${ent.attributes.updated ? ent.attributes.updated.slice(5, 16).replace('T', ' ') : ''}`;
@@ -602,10 +611,11 @@
       if (refocus && !this.shadowRoot.activeElement) this.shadowRoot.querySelector(`[data-a="${refocus}"]`)?.focus({ preventScroll: true });
     }
     _onClick(e) {
-      const el = e.target.closest('[data-a],[data-b],[data-m],[data-retry],[data-gy],.chip.pick');
+      const el = e.target.closest('[data-a],[data-b],[data-m],[data-retry],[data-why],[data-gy],.chip.pick');
       if (!el) return;
       const { cur, data, homeToday } = this._rs, ds = el.dataset;
       if (ds.retry) return this._retryValve(ds.retry);
+      if (ds.why) return this._whyValve(ds.why);
       if (ds.gy) { this._gy = ds.gy === '1'; return this._render(); }
       if (ds.b) { this._bt = Math.max(5, Math.min(30, this._bt + 0.5 * +ds.b)); return this._render(); }
       if (ds.m != null && !ds.a) { this._bm = +ds.m; return this._render(); }
@@ -720,6 +730,7 @@
   .set{color:var(--mut);padding-left:6px;border-left:1px solid var(--ln)}.set.off{color:#e8890c;font-weight:600}
   .via{font-size:9px;font-weight:700;letter-spacing:.3px;padding:1px 4px;border-radius:4px;background:var(--ln);color:var(--mut)}
   .sd{width:8px;height:8px;border-radius:50%;background:var(--mut)}
+  .valve.why{cursor:pointer}
   .sd.retry{cursor:pointer;box-shadow:0 0 0 3px color-mix(in srgb,#ff453a 25%,transparent)}
   .sd.ok{background:#34c759}.sd.pending{background:#ff9f0a;animation:p 1s infinite alternate}.sd.error,.sd.err{background:#ff453a}.sd.ha{background:#ff9f0a}
   @keyframes p{to{opacity:.3}}
