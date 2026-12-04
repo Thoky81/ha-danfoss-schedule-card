@@ -10,4 +10,8 @@ Paint-grid week schedule for Danfoss Ally TRVs (ZHA and/or Zigbee2MQTT). Schedul
 - Auto re-sync after battery change / OTA
 - Visual editor – pick valves and presets without YAML
 
+**New in v1.20: timeline card** – `custom:danfoss-schedule-timeline-card` shows today's (or tomorrow's) schedule of every room on one card, with a line at *now*, the current targets and a running Boost. It comes in the same file, so nothing extra to install.
+
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="560" alt="Timeline card">
+
 **Requires the pyscript backend** (`pyscript/climate_schedule.py`) — see the README.

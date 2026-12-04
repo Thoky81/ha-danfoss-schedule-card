@@ -7,6 +7,12 @@
 Paint-grid week schedule card. Schedules are stored in HA (master copy) and written **into the valves**
 (ZCL Thermostat `SetWeeklySchedule`), so the TRVs keep following the schedule even when HA or Zigbee is down.
 
+**Two cards in one file** (HACS installs both):
+- `custom:danfoss-schedule-card` – the week schedule of one room: paint the grid, presets, Boost, home mode, temperature history.
+- `custom:danfoss-schedule-timeline-card` – **new in v1.20**: today's (or tomorrow's) schedule of **every room** on one card, with a line at *now*, the current targets and a running Boost. See [Timeline](#timeline-all-rooms-on-one-card).
+
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="620" alt="Timeline card: one strip per room with today's schedule">
+
 ## Files
 | File | Goes to |
 |---|---|
