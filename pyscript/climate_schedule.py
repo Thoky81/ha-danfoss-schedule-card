@@ -22,6 +22,12 @@ Danfoss Ally (eTRV0100 / 014G2461) via ZHA and/or Zigbee2MQTT.
   have yet is sent: normally just the time (zone/DST rules change ~once a
   year; a battery change resets them). Best effort: a failed clock write
   never fails or retries the schedule programming.
+  A valve can also restart without going `unavailable` (brown-out, a knock)
+  and come back without a clock. When its ZHA software error sensor reports
+  "invalid clock information", the clock is written again (full, with zone and
+  DST rules) and the mode is checked - after a 2 min pause, then at most 4
+  retries 10/30/60/180 min apart while the error stays, and no new attempt
+  for 6 h after that, so a valve that keeps reporting it isn't flooded.
 - mode check: after a firmware update, a reset or a change in the valve's
   menu the Ally can be back in setpoint mode. It still has the schedule in
   memory but ignores it and holds the last setpoint for days. Once a day
@@ -72,6 +78,10 @@ BULK_WINDOW = 180            # s: valves coming back this close together = the Z
 BULK_MIN = 3                 # this many valves back at once is a network event, not a battery change
 RETRY_LATER = [15, 60, 180]  # min: a valve that failed all attempts is tried again later (sleepy valves on weak links)
 RETRY_WAIT = 30              # s between attempts, gives the mesh time to find a route again
+CLOCK_FIX_DELAY = 120        # s after "invalid clock information" before the first write: a restarted valve settles first
+CLOCK_FIX_VERIFY = 300       # s after a write to wait for the valve to report the error cleared
+CLOCK_FIX_RETRY = [10, 30, 60, 180]  # min between further writes while the error stays (5 writes at most)
+CLOCK_FIX_COOLDOWN_H = 6     # h after a fix run (cleared or given up) in which the same valve is left alone
 DAY_NAMES = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 Z2M_DEFAULT_BASE = "zigbee2mqtt"
 Z2M_OPER_MODES = {0: "setpoint", 1: "schedule", 3: "schedule_with_preheat", 4: "eco"}
@@ -85,6 +95,8 @@ AVAIL_TRIGGERS = {}
 LOG_TRIGGERS = {}
 PERSON_TRIGGERS = {}
 COMEBACKS = {}               # eid -> when it last came back from unavailable
+CLOCK_TRIGGERS = {}
+CLOCK_FIXED = {}             # eid -> when its last clock fix run ended
 Z2M_ERRORS = {}              # ieee / friendly name -> last failure Z2M reported on <base>/bridge/logging
 HA_LAST = {}
 
@@ -846,8 +858,9 @@ def make_avail_trigger(sid, eid):
 
 
 def setup_triggers():
-    global AVAIL_TRIGGERS, LOG_TRIGGERS, PERSON_TRIGGERS
+    global AVAIL_TRIGGERS, LOG_TRIGGERS, PERSON_TRIGGERS, CLOCK_TRIGGERS
     trig = {}
+    clock = {}
     logs = {}
     persons = {}
     for sid, s in SCHEDULES.items():
@@ -859,11 +872,18 @@ def setup_triggers():
             for c in s["climates"]:
                 eid = ent_id(c)
                 trig[f"{sid}|{eid}"] = make_avail_trigger(sid, eid)
-                if resolve_target(c)[0] == "z2m":
+                kind, target = resolve_target(c)
+                if kind == "zha":  # Zigbee2MQTT sets the valve clocks itself
+                    sw = sw_error_entity(eid)
+                    if sw:
+                        key = f"{sid}|{eid}|{sw}"
+                        clock[key] = CLOCK_TRIGGERS.get(key) or make_clock_trigger(sid, eid, target, sw)
+                if kind == "z2m":
                     base = s.get("z2m_base_topic") or Z2M_DEFAULT_BASE
                     if base not in logs:
                         logs[base] = LOG_TRIGGERS.get(base) or make_log_trigger(base)
     AVAIL_TRIGGERS = trig
+    CLOCK_TRIGGERS = clock
     LOG_TRIGGERS = logs
 
 
@@ -907,6 +927,75 @@ def sync_time_one(sid, eid, ieee):
     except Exception as e:
         # no retry: the next daily sync (or the next programming) tries again
         log.warning(f"climate_schedule: clock sync failed on {eid}: {type(e).__name__} {e}")
+
+
+def sw_error_entity(eid):
+    """ZHA software error sensor (Danfoss cluster 0x0B05 attr sw_error_code) of the valve, or None."""
+    reg = er.async_get(hass)
+    ent = reg.async_get(eid)
+    if ent is None or ent.device_id is None:
+        return None
+    for e in er.async_entries_for_device(reg, ent.device_id):
+        if e.domain == "sensor" and str(e.unique_id).endswith("-sw_error_code"):
+            return e.entity_id
+    return None
+
+
+def clock_error(sw):
+    try:
+        return state.get(sw) == "something" and bool((state.getattr(sw) or {}).get("Invalid_clock_information"))
+    except NameError:
+        return False
+
+
+def clock_fix(sid, eid, ieee, sw):
+    """The valve reports it has no valid clock (it restarted without going unavailable): write the clock
+    again and check the mode. Spaced out and capped, so a valve that keeps the error isn't flooded."""
+    task.unique(f"climate_schedule_clockfix_{eid}", kill_me=True)  # a run is already going: let it finish
+    last = CLOCK_FIXED.get(eid)
+    if last and (datetime.now() - last).total_seconds() < CLOCK_FIX_COOLDOWN_H * 3600:
+        log.info(f"climate_schedule: {eid} reports an invalid clock, last fix run {last.strftime('%H:%M')}, waiting for the daily sync")
+        return
+    log.info(f"climate_schedule: {eid} reports an invalid clock, fixing it in {CLOCK_FIX_DELAY} s")
+    task.sleep(CLOCK_FIX_DELAY)
+    waits = [0] + CLOCK_FIX_RETRY
+    result = "gave up"
+    for n in range(len(waits)):
+        if waits[n]:
+            task.sleep(waits[n] * 60)
+        if not clock_error(sw):
+            result = "cleared"   # e.g. by the push after it came back, or the daily sync
+            break
+        if is_unavailable(eid):
+            result = "unavailable, the push when it is back sets the clock"
+            break
+        at = clock_rec(sid, eid).get("at")
+        if at and (datetime.now() - datetime.fromisoformat(at)).total_seconds() < CLOCK_FIX_VERIFY:
+            log.info(f"climate_schedule: clock on {eid} was just written, only waiting for the valve")
+        else:
+            (SCHEDULES[sid].get("clock") or {}).pop(eid, None)  # full write: zone and DST rules are gone too
+            sync_time_one(sid, eid, ieee)
+            if n == 0:
+                check_mode_zha(sid, eid, ieee)  # once: a restart can also drop schedule mode
+            save_store()
+        task.sleep(CLOCK_FIX_VERIFY)
+        if not clock_error(sw):
+            result = f"cleared after {n + 1} write(s)"
+            break
+    CLOCK_FIXED[eid] = datetime.now()
+    if result == "gave up":
+        log.warning(f"climate_schedule: {eid} still reports an invalid clock after {len(waits)} writes, next try in the daily sync")
+    else:
+        log.info(f"climate_schedule: clock fix on {eid}: {result}")
+
+
+def make_clock_trigger(sid, eid, ieee, sw):
+    # the attribute is named so its changes trigger too (another error bit may already be set);
+    # the state test first, so an unavailable sensor without attributes is never looked into
+    @state_trigger(f"{sw} == 'something' and {sw}.Invalid_clock_information == True")
+    def _clock_invalid(**kwargs):
+        clock_fix(sid, eid, ieee, sw)
+    return _clock_invalid
 
 
 def read_prog_mode_zha(ieee):
