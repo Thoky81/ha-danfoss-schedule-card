@@ -8,6 +8,8 @@ Paint a week schedule for your Danfoss Ally radiator valves on a dashboard card.
 
 <img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/schedule-card.png" width="620" alt="Schedule card: week grid, presets, room temperature history and valve status">
 
+**[▶ Try it in your browser](https://thoky81.github.io/ha-danfoss-schedule-card/preview.html)**: the card with a simulated Home Assistant. Paint a schedule and press *Save & program*.
+
 **Two cards in one file** (installing the card gives you both):
 - `custom:danfoss-schedule-card` – the week schedule of one room: paint the grid, presets, Boost, home mode, temperature history, valve status and battery.
 - `custom:danfoss-schedule-timeline-card` – **new in v1.20**: today's (or tomorrow's) schedule of **every room** on one card, with a line at *now*, the current targets and a running Boost. See [Timeline card](#timeline-card).
