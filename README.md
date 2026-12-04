@@ -3,6 +3,7 @@
 # Danfoss Ally week schedule (ZHA / Zigbee2MQTT + pyscript)
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Buy me a beer](https://img.shields.io/badge/Buy%20me%20a%20beer-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/thoky81)
 
 Paint a week schedule for your Danfoss Ally radiator valves on a dashboard card. The schedule is kept in Home Assistant and written **into the valves** (ZCL Thermostat `SetWeeklySchedule`), so the valves keep following it even when Home Assistant or Zigbee is down.
 
@@ -230,3 +231,6 @@ recorder:
 - Switching a schedule to `mode: ha`, or deleting it, puts the valves back into plain setpoint mode.
 
 </details>
+
+## Support
+If this saves you time or you just like it, you can [buy me a beer 🍺](https://ko-fi.com/thoky81). Thank you!
