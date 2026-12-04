@@ -1,5 +1,5 @@
 /*
- * danfoss-schedule-card  v1.16
+ * danfoss-schedule-card  v1.20 (+ danfoss-schedule-timeline-card, see the class below)
  * Paint-grid week schedule for Danfoss Ally TRVs (ZHA and/or Zigbee2MQTT) – backend: pyscript/climate_schedule.py
  *
  * type: custom:danfoss-schedule-card
@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.19.1';
+  const VERSION = '1.20.0';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -909,10 +909,132 @@
   .note .undo{margin-left:6px;padding:2px 8px;font-size:12px}
   `;
 
+  /* ---------- timeline: today's (or tomorrow's) schedule of every room in one card ----------
+   * type: custom:danfoss-schedule-timeline-card
+   * title: Today, all rooms            # optional
+   * rooms:                             # optional, default: every schedule the backend has
+   *   - living_room                    # schedule_id, or {schedule_id, name, temperature_sensor}
+   *   - {schedule_id: kids_room, name: Kids room, temperature_sensor: sensor.kids_room_temperature}
+   * tap_navigation: "#room-{id}"       # optional, a tap on a row navigates here ({id} = schedule_id)
+   */
+  class DanfossScheduleTimelineCard extends HTMLElement {
+    static getStubConfig() { return {}; }
+    getCardSize() { return 2 + Math.ceil(this._rooms().length * 0.6); }
+    getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
+    setConfig(cfg) {
+      this._cfg = { title: 'Today, all rooms', ...cfg };
+      this._day = this._day || 0; // 0 = today, 1 = tomorrow
+      this._sig = null;
+      if (this._hass) this._render();
+    }
+    set hass(h) { this._hass = h; this._render(); }
+    connectedCallback() {
+      clearInterval(this._tick);
+      this._tick = setInterval(() => this._render(), 60e3); // moves the "now" line
+    }
+    disconnectedCallback() { clearInterval(this._tick); }
+    _rooms() {
+      const st = this._hass?.states || {};
+      const list = this._cfg?.rooms
+        ? this._cfg.rooms.map((r) => (typeof r === 'string' ? { schedule_id: r } : r))
+        : Object.keys(st).filter((id) => id.startsWith('pyscript.climate_schedule_')).map((id) => ({ schedule_id: id.slice(26) }))
+          .sort((a, b) => String(st[`pyscript.climate_schedule_${a.schedule_id}`]?.attributes.title || a.schedule_id)
+            .localeCompare(String(st[`pyscript.climate_schedule_${b.schedule_id}`]?.attributes.title || b.schedule_id)));
+      return list.map((r) => {
+        const id = slug(r.schedule_id), e = st[`pyscript.climate_schedule_${id}`];
+        return { id, e, name: r.name || e?.attributes.title || r.schedule_id, sensor: r.temperature_sensor };
+      });
+    }
+    _render() {
+      if (!this._hass || !this._cfg) return;
+      const rooms = this._rooms(), st = this._hass.states, np = nowPos();
+      // redraw only when something shown changed (schedules, room sensors, the minute, the day switch)
+      const sig = JSON.stringify([this._day, np.day, np.min, rooms.map((r) => [r.e?.last_updated, r.sensor && st[r.sensor]?.state])]);
+      if (sig === this._sig) return;
+      this._sig = sig;
+      if (!this.shadowRoot) {
+        this.attachShadow({ mode: 'open' });
+        this.shadowRoot.innerHTML = `<style>${TL_CSS}</style><ha-card><div class="wrap"></div></ha-card>`;
+        this.shadowRoot.addEventListener('click', (ev) => this._onClick(ev));
+      }
+      const day = (np.day + this._day) % 7, today = this._day === 0;
+      const legend = new Map();
+      const rows = rooms.map((r) => {
+        const A = r.e?.attributes || {}, presets = A.presets || [], s = (A.days || [])[day] || '';
+        if (!r.e || s.length !== SLOTS) return `<div class="nm"><span>${esc(r.name)}</span></div><div class="strip none">${r.e ? 'no schedule' : 'backend not found'}</div><div class="tg"></div>`;
+        presets.forEach((p) => { if (!legend.has(p.name)) legend.set(p.name, p.color); });
+        let segs = '', start = 0;
+        for (let k = 1; k <= SLOTS; k++) {
+          if (k === SLOTS || s[k] !== s[start]) {
+            const p = presets[+s[start]] || { name: '?', temp: '', color: 'var(--disabled-text-color)' };
+            segs += `<span style="left:${(start / SLOTS) * 100}%;width:${((k - start) / SLOTS) * 100}%;background:${p.color}" title="${esc(`${r.name} ${fmt(start * SLOT_MIN)}–${fmt(k * SLOT_MIN)} · ${p.name} ${p.temp}°`)}"></span>`;
+            start = k;
+          }
+        }
+        // boost: hatched from now to its end, today only
+        const b = A.boost;
+        if (today && b && b.until) {
+          const end = new Date(b.until), endMin = end.toDateString() === new Date().toDateString() ? end.getHours() * 60 + end.getMinutes() : 1440;
+          if (endMin > np.min) segs += `<span class="boost" style="left:${(np.min / 1440) * 100}%;width:${((endMin - np.min) / 1440) * 100}%" title="${esc(`Boost ${b.temp}° until ${untilTxt(end)}`)}"></span>`;
+        }
+        const ps = A.presence_state || {}, cur = presets[+s[Math.floor(np.min / SLOT_MIN)]];
+        let tgt = cur ? +cur.temp : NaN, tag = '';
+        if (today && b) { tgt = +b.temp; tag = 'boost'; }
+        else if (today && ps.active) { tgt = ps.temp != null ? +ps.temp : +(presets.find((p) => p.name === ps.preset)?.temp ?? tgt); tag = 'home'; }
+        const rt = r.sensor ? reading(st[r.sensor]?.state) : NaN;
+        return `<div class="nm${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${rt != null && !isNaN(rt) ? `<small>${rt.toFixed(1)}°</small>` : ''}</div>
+          <div class="strip${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}">${segs}${today ? `<i class="now" style="left:${(np.min / 1440) * 100}%"></i>` : ''}</div>
+          <div class="tg">${!today || isNaN(tgt) ? '' : `${tgt % 1 ? tgt.toFixed(1) : tgt}°`}${tag ? `<small class="${tag}">${tag}</small>` : ''}</div>`;
+      }).join('');
+      this.shadowRoot.querySelector('.wrap').innerHTML = `
+        <div class="hd"><span class="t">${esc(this._cfg.title)}</span>
+          <span class="sw"><button data-day="0" class="${today ? 'on' : ''}">Today</button><button data-day="1" class="${today ? '' : 'on'}">Tomorrow</button></span></div>
+        <div class="tl">${rows || '<div class="empty">No schedules found – is the pyscript backend loaded?</div>'}
+          <div></div><div class="hours"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div><div></div></div>
+        <div class="lg">${[...legend].map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
+    }
+    _onClick(ev) {
+      const d = ev.target.closest('[data-day]');
+      if (d) { this._day = +d.dataset.day; this._sig = null; return this._render(); }
+      const row = ev.target.closest('[data-id]'), nav = this._cfg.tap_navigation;
+      if (!row || !nav) return;
+      history.pushState(null, '', nav.replace('{id}', row.dataset.id));
+      window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+    }
+  }
+  const TL_CSS = `
+  ha-card{padding:14px 16px 12px}
+  .hd{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .t{font-size:16px;font-weight:500}
+  .sw{margin-left:auto;display:flex;background:var(--secondary-background-color);border-radius:9px;padding:2px}
+  .sw button{font:inherit;font-size:12px;border:0;background:transparent;color:var(--secondary-text-color);padding:4px 10px;border-radius:7px;cursor:pointer}
+  .sw button.on{background:var(--card-background-color,#fff);color:var(--primary-text-color);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+  .tl{display:grid;grid-template-columns:minmax(64px,max-content) 1fr 52px;gap:6px 10px;align-items:center;font-size:13px}
+  .nm{display:flex;flex-direction:column;line-height:1.15;min-width:0}
+  .nm span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nm small{font-size:11px;color:var(--secondary-text-color)}
+  .strip{position:relative;height:16px;border-radius:5px;overflow:hidden;background:var(--secondary-background-color)}
+  .strip span{position:absolute;top:0;bottom:0}
+  .strip .boost{background:repeating-linear-gradient(45deg,#ff453a 0 4px,rgba(255,255,255,.75) 4px 7px);box-shadow:inset 0 0 0 1.5px #c9241b}
+  .strip.none{font-size:11px;color:var(--secondary-text-color);display:flex;align-items:center;padding-left:8px}
+  .now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--primary-text-color)}
+  .tap{cursor:pointer}
+  .tg{text-align:right;font-weight:500;line-height:1.15;display:flex;flex-direction:column;align-items:flex-end}
+  .tg small{font-size:10px;font-weight:400;color:var(--secondary-text-color)}
+  .tg small.boost{color:#ff453a}
+  .hours{display:flex;justify-content:space-between;font-size:10.5px;color:var(--secondary-text-color);margin-top:-2px}
+  .lg{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--secondary-text-color)}
+  .lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .empty{grid-column:1/-1;color:var(--secondary-text-color);font-size:13px}
+  `;
+
   if (!customElements.get('danfoss-schedule-card-editor')) customElements.define('danfoss-schedule-card-editor', DanfossScheduleCardEditor);
   if (!customElements.get('danfoss-schedule-card')) customElements.define('danfoss-schedule-card', DanfossScheduleCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some((c) => c.type === 'danfoss-schedule-card'))
     window.customCards.push({ type: 'danfoss-schedule-card', name: 'Danfoss Schedule Card', description: 'Paint-grid week schedule for Danfoss Ally TRVs (ZHA / Zigbee2MQTT + pyscript)', preview: true });
+  if (!customElements.get('danfoss-schedule-timeline-card')) customElements.define('danfoss-schedule-timeline-card', DanfossScheduleTimelineCard);
+  if (!window.customCards.some((c) => c.type === 'danfoss-schedule-timeline-card'))
+    window.customCards.push({ type: 'danfoss-schedule-timeline-card', name: 'Danfoss Schedule Timeline', description: "Today's (or tomorrow's) schedule of every room on one strip each", preview: true });
   console.info(`%c DANFOSS-SCHEDULE-CARD %c v${VERSION} `, 'background:#ff8a3d;color:#fff;font-weight:700', 'background:#333;color:#fff');
 })();

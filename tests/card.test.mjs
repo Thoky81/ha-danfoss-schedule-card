@@ -9,8 +9,8 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // objects from inside jsdom have other prototypes; compare their JSON
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
-function env() {
-  const w = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only' }).window;
+function env(url) {
+  const w = new JSDOM('<!doctype html><body></body>', { runScripts: 'outside-only', ...(url ? { url } : {}) }).window;
   w.setInterval = () => 0;
   w.console.info = () => {};
   w.eval(`customElements.define('ha-form', class extends HTMLElement {})`);
@@ -456,6 +456,76 @@ test('home mode mismatch tooltip names home mode', () => {
   const { q } = mount(w, {}, hassWith(flat, { 'climate.a': { state: 'heat', attributes: { friendly_name: 'TRV', current_temperature: 21, temperature: 19 } } }).hass);
   assert.ok(q('.set').classList.contains('off'));
   assert.match(q('.set').title, /home mode says 23\.0°.*or the home mode wasn't applied/);
+});
+
+function mountTL(w, cfg, states) {
+  const c = w.document.createElement('danfoss-schedule-timeline-card');
+  w.document.body.appendChild(c);
+  c.setConfig(cfg);
+  c.hass = { states };
+  const R = c.shadowRoot;
+  return { c, R, q: (x) => R.querySelector(x), qa: (x) => [...R.querySelectorAll(x)] };
+}
+const nowSlot = () => { const d = new Date(); return Math.floor((d.getHours() * 60 + d.getMinutes()) / 30); };
+
+test('timeline: one strip per schedule, merged preset blocks, now line, current target', () => {
+  const w = env();
+  const day = '1'.repeat(16) + '0'.repeat(32);
+  const st = {
+    'pyscript.climate_schedule_b': { last_updated: '1', attributes: { title: 'Bedroom', presets: P, days: Array(7).fill(day) } },
+    'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'Attic', presets: P, days: Array(7).fill('2'.repeat(48)) } },
+    'sensor.t': { state: '21.43' },
+  };
+  const { q, qa } = mountTL(w, { rooms: ['b', { schedule_id: 'a', temperature_sensor: 'sensor.t' }] }, st);
+  assert.deepEqual(qa('.nm span').map((e) => e.textContent), ['Bedroom', 'Attic']);
+  assert.equal(qa('.strip')[0].querySelectorAll('span').length, 2, 'Away 0-8, Comfort 8-24');
+  assert.equal(qa('.strip')[1].querySelectorAll('span').length, 1);
+  assert.match(qa('.strip')[0].querySelector('span').title, /Bedroom 00:00–08:00 · Away 15°/);
+  assert.equal(qa('.now').length, 2);
+  assert.equal(qa('.tg')[0].textContent.trim(), nowSlot() < 16 ? '15°' : '22°');
+  assert.equal(qa('.nm small')[0].textContent, '21.4°');
+  assert.deepEqual(qa('.lg span').map((e) => e.textContent), ['Comfort', 'Away', 'Warm']);
+});
+
+test('timeline: rooms default to every backend schedule, sorted by title', () => {
+  const w = env();
+  const e = (t) => ({ last_updated: '1', attributes: { title: t, presets: P, days: Array(7).fill('0'.repeat(48)) } });
+  const { qa } = mountTL(w, {}, { 'pyscript.climate_schedule_z': e('Zeta'), 'pyscript.climate_schedule_y': e('Alpha'), 'sensor.x': { state: '1' } });
+  assert.deepEqual(qa('.nm span').map((x) => x.textContent), ['Alpha', 'Zeta']);
+});
+
+test('timeline: boost is drawn from now and wins the target; home mode tagged', () => {
+  const w = env();
+  const until = new Date(Date.now() + 3600e3);
+  const st = {
+    'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'A', presets: P, days: Array(7).fill('1'.repeat(48)), boost: { temp: 26, until: until.toISOString() } } },
+    'pyscript.climate_schedule_b': { last_updated: '1', attributes: { title: 'B', presets: P, days: Array(7).fill('1'.repeat(48)), presence_state: { active: true, temp: 22, preset: 'Comfort' } } },
+  };
+  const { qa } = mountTL(w, { rooms: ['a', 'b'] }, st);
+  assert.equal(qa('.strip')[0].querySelectorAll('.boost').length, 1);
+  assert.match(qa('.tg')[0].textContent, /26°\s*boost/);
+  assert.match(qa('.tg')[1].textContent, /22°\s*home/);
+});
+
+test('timeline: Tomorrow shows the next day without now line or targets; tap navigates', async () => {
+  const w = env('http://ha.local/dashboard-heating/overview');
+  const days = ['0', '1', '2', '0', '1', '2', '0'].map((c) => c.repeat(48));
+  const { q, qa, R } = mountTL(w, { rooms: ['a'], tap_navigation: '#room-{id}' }, { 'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'A', presets: P, days } } });
+  const di = (new Date().getDay() + 6) % 7;
+  q('[data-day="1"]').click();
+  assert.match(qa('.strip span')[0].title, new RegExp(P[+days[(di + 1) % 7][0]].name));
+  assert.equal(qa('.now').length, 0);
+  assert.equal(q('.tg').textContent.trim(), '');
+  let nav = 0; w.addEventListener('location-changed', () => nav++);
+  q('.strip').click();
+  assert.equal(w.location.hash, '#room-a');
+  assert.equal(nav, 1);
+});
+
+test('timeline: missing backend entity says so instead of crashing', () => {
+  const w = env();
+  const { q } = mountTL(w, { rooms: ['nope'] }, {});
+  assert.match(q('.strip').textContent, /backend not found/);
 });
 
 let failed = 0;

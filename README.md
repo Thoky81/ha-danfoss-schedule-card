@@ -131,6 +131,22 @@ Preset names, temperatures and colors are edited in the **card editor** (dashboa
 
 New presets are added at the end. Only the last preset can be removed, and only when no block uses it (paint it over first), because removing one would shift the others.
 
+### Timeline (all rooms on one card)
+A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end. On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan. Hover a block for its times and preset.
+
+```yaml
+type: custom:danfoss-schedule-timeline-card
+title: Today, all rooms          # optional
+rooms:                           # optional, default: every schedule the backend has, sorted by title
+  - living_room                  # a schedule_id …
+  - schedule_id: kids_room       # … or with a name and a room temperature sensor
+    name: Kids room
+    temperature_sensor: sensor.kids_room_temperature
+tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = schedule_id), e.g. to a pop-up
+```
+
+It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs no setup and changes nothing.
+
 ## How the valves are kept in sync
 - On **Save**: `ClearWeeklySchedule`, then one `SetWeeklySchedule` per group of identical days (e.g. Mon–Fri + Sat–Sun = 2 commands), then `programming_operation_mode = 1`. Each valve is tried twice, 30 s apart; if all fail, that valve alone is tried again after 15 min, 1 h and 3 h (the tooltip shows the next try, and clicking the red dot retries it right away). A red dot shows the Zigbee error (hover it); `NWK_NO_ROUTE` or timeouts mean the valve wasn't reachable: check the mesh, then press **Re-sync**.
 - The Ally **loses its schedule after a battery change or OTA**, so the schedule is re-pushed automatically:
