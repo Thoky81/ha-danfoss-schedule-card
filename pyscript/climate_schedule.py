@@ -1197,7 +1197,7 @@ fields:
       text:
   valve:
     description: "Only this climate entity of the schedule"
-    example: climate.danfoss_pracovna_right
+    example: climate.living_room_trv_1
     selector:
       entity:
         domain: climate

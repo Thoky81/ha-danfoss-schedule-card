@@ -31,7 +31,7 @@ function hassWith(ent, more = {}) {
   return {
     calls,
     hass: {
-      states: { 'pyscript.climate_schedule_obyvak': ent, 'climate.a': { state: 'heat', attributes: { friendly_name: 'TRV A', current_temperature: 21 } }, ...more },
+      states: { 'pyscript.climate_schedule_living_room': ent, 'climate.a': { state: 'heat', attributes: { friendly_name: 'TRV A', current_temperature: 21 } }, ...more },
       entities: { 'climate.a': { platform: 'zha' } },
       callService: async (...a) => calls.push(a),
     },
@@ -40,7 +40,7 @@ function hassWith(ent, more = {}) {
 function mount(w, cfg, hass) {
   const c = w.document.createElement('danfoss-schedule-card');
   w.document.body.appendChild(c);
-  c.setConfig({ schedule_id: 'obyvak', climates: ['climate.a'], ...cfg });
+  c.setConfig({ schedule_id: 'living_room', climates: ['climate.a'], ...cfg });
   c.hass = hass;
   const R = c.shadowRoot;
   return { c, R, q: (x) => R.querySelector(x), btns: () => [...R.querySelectorAll('.tools .btn')].map((b) => b.textContent.trim() + (b.disabled ? '(off)' : '')) };
@@ -109,7 +109,7 @@ test('boost: panel defaults, service call, header and cancel', async () => {
   assert.equal(q('.dur.on').textContent, '1 h');
   q('[data-b="1"]').click(); q('[data-m="120"]').click(); q('[data-a=bstart]').click(); await tick();
   assert.deepEqual(calls[0].slice(0, 2), ['pyscript', 'climate_schedule_boost']);
-  assert.deepEqual(plain(calls[0][2]), { schedule_id: 'obyvak', temperature: 24.5, minutes: 120 });
+  assert.deepEqual(plain(calls[0][2]), { schedule_id: 'living_room', temperature: 24.5, minutes: 120 });
   c.hass = hassWith(saved({ boost: { temp: 24.5, until: '2030-01-01T16:30:00', kind: 'timed' } })).hass;
   assert.match(q('.nowt').textContent, /24\.5°/);
   assert.ok(btns().includes('Cancel boost'));
@@ -144,7 +144,7 @@ test('editor: shows saved presets, undo, only last unused preset removable', () 
   const w = env(); const { hass } = hassWith(saved());
   const ed = w.document.createElement('danfoss-schedule-card-editor'); w.document.body.appendChild(ed);
   const evs = []; ed.addEventListener('config-changed', (e) => { evs.push(e.detail.config); ed.setConfig(e.detail.config); });
-  ed.hass = hass; ed.setConfig({ schedule_id: 'obyvak', climates: ['climate.a'] });
+  ed.hass = hass; ed.setConfig({ schedule_id: 'living_room', climates: ['climate.a'] });
   const E = ed.shadowRoot;
   assert.deepEqual([...E.querySelectorAll('input[data-k=name]')].map((i) => i.value), ['Comfort', 'Away', 'Warm']);
   assert.equal(E.querySelectorAll('.del').length, 1);
@@ -263,8 +263,8 @@ test('boost mismatch tooltip talks about the boost; a Z2M limit below the boost 
   let { hass } = hassWith(boosted, { 'climate.a': v(21) });
   let { q } = mount(w, {}, hass);
   assert.match(q('.set').title, /or the boost wasn't applied/);
-  ({ hass } = hassWith(boosted, { 'climate.a': v(25), 'number.kupelna_max_heat_setpoint_limit': { state: '25', attributes: {} } }));
-  hass.entities = { 'climate.a': { platform: 'mqtt', device_id: 'k' }, 'number.kupelna_max_heat_setpoint_limit': { device_id: 'k' } };
+  ({ hass } = hassWith(boosted, { 'climate.a': v(25), 'number.bathroom_max_heat_setpoint_limit': { state: '25', attributes: {} } }));
+  hass.entities = { 'climate.a': { platform: 'mqtt', device_id: 'k' }, 'number.bathroom_max_heat_setpoint_limit': { device_id: 'k' } };
   ({ q } = mount(w, {}, hass));
   assert.ok(!q('.set').classList.contains('off'));
   assert.match(q('.set').textContent, /set 25\.0° \(max\)/);
@@ -298,7 +298,7 @@ test('failed valve: next try in tooltip, click the red dot to retry just that va
   const { q } = mount(w, {}, hass);
   assert.match(q('.valve').title, /TimeoutError · next try 08:15\. Click the red dot/);
   q('.sd.retry').click(); await tick();
-  assert.deepEqual(plain(calls[0]), ['pyscript', 'climate_schedule_push', { schedule_id: 'obyvak', valve: 'climate.a' }]);
+  assert.deepEqual(plain(calls[0]), ['pyscript', 'climate_schedule_push', { schedule_id: 'living_room', valve: 'climate.a' }]);
 });
 
 test('unreachable valve: tapping the chip explains why instead of retrying', async () => {
@@ -350,7 +350,7 @@ test('history: a request that never answers does not block reloads; tab return r
 test('graph: a reading holds until an unknown/unavailable (no gap before it)', async () => {
   const w = env(); const { hass } = hassWith(saved(), { 'sensor.t': { state: '25', attributes: {} } });
   const d0 = new Date(); d0.setHours(0, 0, 0, 0); const at = (h) => d0.getTime() / 1000 + h * 3600;
-  // like "Spalna": one reading at midnight, an HA restart blip, the value again
+  // like a bedroom sensor: one reading at midnight, an HA restart blip, the value again
   hass.callWS = async () => ({ 'sensor.t': [{ s: '25', lu: at(0) }, { s: 'unknown', lu: at(1) }, { s: '25', lu: at(1.02) }] });
   const { c, q } = mount(w, { temperature_sensor: 'sensor.t' }, hass);
   await tick(); await tick();
@@ -365,27 +365,27 @@ test('presence: settings sync to the backend once, with Away -> Comfort defaults
   const w = env();
   const P2 = [{ name: 'Comfort', temp: 22, color: '#ff8a3d' }, { name: 'Away', temp: 15, color: '#8e8e93' }];
   const { hass, calls } = hassWith(saved({ presets: P2 }));
-  const { c } = mount(w, { presence_persons: ['person.tomas', 'person.zuzana'] }, hass);
+  const { c } = mount(w, { presence_persons: ['person.alex', 'person.sam'] }, hass);
   await tick();
   const sync = calls.filter((x) => x[1] === 'climate_schedule_settings');
   assert.equal(sync.length, 1);
-  assert.deepEqual(plain(sync[0][2]), { schedule_id: 'obyvak', presence_persons: ['person.tomas', 'person.zuzana'], presence_replace: ['Away'], presence_preset: 'Comfort', presence_delay: 30 });
+  assert.deepEqual(plain(sync[0][2]), { schedule_id: 'living_room', presence_persons: ['person.alex', 'person.sam'], presence_replace: ['Away'], presence_preset: 'Comfort', presence_delay: 30 });
   c.hass = { ...hass }; await tick();
   assert.equal(calls.filter((x) => x[1] === 'climate_schedule_settings').length, 1, 'not sent again');
   // backend has it now -> nothing to send
-  const { hass: h2, calls: c2 } = hassWith(saved({ presets: P2, presence: { persons: ['person.zuzana', 'person.tomas'], replace: ['Away'], preset: 'Comfort', delay: 30 } }));
-  mount(w, { presence_persons: ['person.tomas', 'person.zuzana'] }, h2); await tick();
+  const { hass: h2, calls: c2 } = hassWith(saved({ presets: P2, presence: { persons: ['person.sam', 'person.alex'], replace: ['Away'], preset: 'Comfort', delay: 30 } }));
+  mount(w, { presence_persons: ['person.alex', 'person.sam'] }, h2); await tick();
   assert.equal(c2.length, 0);
 });
 
 test('presence active: badge, target in header, chips expect the presence temperature', () => {
   const w = env();
-  const flat = saved({ days: Array(7).fill('1'.repeat(48)), presence_state: { active: true, temp: 22, preset: 'Comfort', who: ['person.tomas'], manual: false, sched: 15 } });
+  const flat = saved({ days: Array(7).fill('1'.repeat(48)), presence_state: { active: true, temp: 22, preset: 'Comfort', who: ['person.alex'], manual: false, sched: 15 } });
   const { hass } = hassWith(flat, { 'climate.a': { state: 'heat', attributes: { friendly_name: 'TRV', current_temperature: 20, temperature: 22 } },
-    'person.tomas': { state: 'home', attributes: { friendly_name: 'Tomas' } } });
+    'person.alex': { state: 'home', attributes: { friendly_name: 'Alex' } } });
   const { q } = mount(w, {}, hass);
   assert.match(q('.badge.home').textContent, /Home$/);
-  assert.match(q('.badge.home').title, /Tomas/);
+  assert.match(q('.badge.home').title, /Alex/);
   assert.match(q('.nowt').textContent, /22\.0°\s*Comfort · home/);
   assert.ok(!q('.set').classList.contains('off'), 'valve at 22° matches home mode');
 });
@@ -395,7 +395,7 @@ test('Home today button toggles the backend switch', async () => {
   let { hass, calls } = hassWith(saved());
   let { q } = mount(w, {}, hass);
   q('[data-a=home]').click(); await tick();
-  assert.deepEqual(plain(calls[0]), ['pyscript', 'climate_schedule_home_today', { schedule_id: 'obyvak', enable: true }]);
+  assert.deepEqual(plain(calls[0]), ['pyscript', 'climate_schedule_home_today', { schedule_id: 'living_room', enable: true }]);
   ({ hass, calls } = hassWith(saved({ home_today: true })));
   ({ q } = mount(w, {}, hass));
   assert.ok(q('[data-a=home]').classList.contains('on'));
@@ -406,7 +406,7 @@ test('Home today button toggles the backend switch', async () => {
 test('editor: presence selects list this room\'s presets', () => {
   const w = env(); const { hass } = hassWith(saved());
   const ed = w.document.createElement('danfoss-schedule-card-editor'); w.document.body.appendChild(ed);
-  ed.hass = hass; ed.setConfig({ schedule_id: 'obyvak', climates: ['climate.a'] });
+  ed.hass = hass; ed.setConfig({ schedule_id: 'living_room', climates: ['climate.a'] });
   const f = ed.shadowRoot.querySelector('ha-form');
   const opt = (n) => plain(f.schema.find((x) => x.name === n).selector.select.options);
   assert.deepEqual(opt('presence_replace'), ['Comfort', 'Away', 'Warm']);
@@ -419,8 +419,8 @@ test('presence pending: badge says when home mode starts / ends', () => {
   const w = env();
   const since = new Date(Date.now() - 10 * 60e3), sinceIso = new Date(since.getTime() - since.getTimezoneOffset() * 60e3).toISOString().slice(0, 19);
   const at = new Date(since.getTime() + 30 * 60e3), hhmm = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
-  const pend = (extra) => saved({ presence_state: { delay: 30, since: sinceIso, who: ['person.tomas'], ...extra } });
-  const people = { 'person.tomas': { state: 'home', attributes: { friendly_name: 'Tomas' } } };
+  const pend = (extra) => saved({ presence_state: { delay: 30, since: sinceIso, who: ['person.alex'], ...extra } });
+  const people = { 'person.alex': { state: 'home', attributes: { friendly_name: 'Alex' } } };
   let { q } = mount(w, {}, hassWith(pend({ active: false, home: false, pending: true }), people).hass);
   assert.match(q('.badge.home.soon').textContent, new RegExp(`from ${hhmm}`));
   ({ q } = mount(w, {}, hassWith(pend({ active: true, temp: 22, preset: 'Comfort', home: true, pending: false, who: [] }), people).hass));

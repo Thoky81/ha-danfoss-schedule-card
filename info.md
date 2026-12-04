@@ -2,16 +2,16 @@
 
 # Danfoss Schedule Card
 
-Paint-grid week schedule for Danfoss Ally TRVs (ZHA and/or Zigbee2MQTT). Schedules are written into the valves, so they keep running even when HA or Zigbee is down.
+Week schedules for Danfoss Ally radiator valves (ZHA and/or Zigbee2MQTT). The schedule is written into the valves, so they keep following it even when Home Assistant or Zigbee is down.
 
-- Drag to paint a rectangle of days × hours
-- Editable presets (name, temperature, color)
-- Live 6-blocks-per-day limit check
-- Auto re-sync after battery change / OTA
-- Visual editor – pick valves and presets without YAML
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/schedule-card.png" width="560" alt="Schedule card">
 
-**New in v1.20: timeline card** – `custom:danfoss-schedule-timeline-card` shows today's (or tomorrow's) schedule of every room on one card, with a line at *now*, the current targets and a running Boost. It comes in the same file, so nothing extra to install.
+- Drag to paint days × hours, with editable presets (name, temperature, colour) and the Danfoss 6-blocks-per-day check
+- **Boost** for 30 min – 3 h, **home mode** when someone is home, **Home today** by hand
+- Room temperature history under the schedule, valve setpoints, battery and status on the card
+- Valves re-programmed automatically after a battery change, clock and schedule mode checked daily
+- **New in v1.20: timeline card** – today's (or tomorrow's) schedule of every room on one card, in the same file
 
-<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="560" alt="Timeline card">
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="520" alt="Timeline card">
 
-**Requires the pyscript backend** (`pyscript/climate_schedule.py`) — see the README.
+> **Requires the pyscript backend.** This installs only the card: copy `pyscript/climate_schedule.py` to `/config/pyscript/` by hand. See *Quick start* in the README.

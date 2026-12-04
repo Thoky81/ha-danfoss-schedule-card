@@ -4,51 +4,60 @@
 
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 
-Paint-grid week schedule card. Schedules are stored in HA (master copy) and written **into the valves**
-(ZCL Thermostat `SetWeeklySchedule`), so the TRVs keep following the schedule even when HA or Zigbee is down.
+Paint a week schedule for your Danfoss Ally radiator valves on a dashboard card. The schedule is kept in Home Assistant and written **into the valves** (ZCL Thermostat `SetWeeklySchedule`), so the valves keep following it even when Home Assistant or Zigbee is down.
 
-**Two cards in one file** (HACS installs both):
-- `custom:danfoss-schedule-card` – the week schedule of one room: paint the grid, presets, Boost, home mode, temperature history.
-- `custom:danfoss-schedule-timeline-card` – **new in v1.20**: today's (or tomorrow's) schedule of **every room** on one card, with a line at *now*, the current targets and a running Boost. See [Timeline](#timeline-all-rooms-on-one-card).
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/schedule-card.png" width="620" alt="Schedule card: week grid, presets, room temperature history and valve status">
 
-<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="620" alt="Timeline card: one strip per room with today's schedule">
+**Two cards in one file** (installing the card gives you both):
+- `custom:danfoss-schedule-card` – the week schedule of one room: paint the grid, presets, Boost, home mode, temperature history, valve status and battery.
+- `custom:danfoss-schedule-timeline-card` – **new in v1.20**: today's (or tomorrow's) schedule of **every room** on one card, with a line at *now*, the current targets and a running Boost. See [Timeline card](#timeline-card).
 
-## Files
-| File | Goes to |
-|---|---|
-| `dist/danfoss-schedule-card.js` | installed by HACS (or `/config/www/danfoss-schedule-card.js` manually) |
-| `pyscript/climate_schedule.py` | `/config/pyscript/climate_schedule.py` (always manual — HACS installs only the card) |
-| `preview.html` | local preview with a simulated HA (not needed in HA) |
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="560" alt="Timeline card: one strip per room with today's schedule">
 
-## 1. pyscript
-Install pyscript (HACS), then in `configuration.yaml`:
+## Requirements
+- **Danfoss Ally** radiator thermostats (eTRV), paired with **ZHA** or **Zigbee2MQTT** (both can be mixed on one card).
+- **[pyscript](https://github.com/custom-components/pyscript)** – the backend that talks to the valves runs in it.
+- For `mode: ha` (Home Assistant sets the temperature instead of programming the valve) any `climate` entity works.
+
+## Quick start
+1. **Backend:** install pyscript, add its two settings to `configuration.yaml`, copy `pyscript/climate_schedule.py` to `/config/pyscript/` and restart Home Assistant. → [Step 1](#1-install-the-backend-pyscript)
+2. **Card:** install this repository from the Marketplace / HACS. → [Step 2](#2-install-the-card)
+3. **Dashboard:** add *Danfoss Schedule Card*, pick a schedule ID and the room's valves, paint a schedule, press **Save & program**. → [Step 3](#3-add-the-card)
+4. **Check:** try it on one valve first. → [Step 4](#4-first-test-on-one-valve)
+
+> [!IMPORTANT]
+> The Marketplace / HACS installs **only the card**. The backend file `pyscript/climate_schedule.py` always has to be copied to `/config/pyscript/` by hand, also after updates that change it (the release notes say when). Without it the card shows *Backend not loaded*.
+
+## 1. Install the backend (pyscript)
+Install pyscript (Marketplace / HACS), then add to `configuration.yaml`:
 ```yaml
 pyscript:
   allow_all_imports: true   # json/os/re + HA registry helpers
   hass_is_global: true      # needed to look up each valve's device (ZHA or Zigbee2MQTT)
 ```
-Copy [`pyscript/climate_schedule.py`](pyscript/climate_schedule.py) to `/config/pyscript/`, restart HA (first time) or reload pyscript.
-Schedules are saved to `/config/climate_schedules.json`.
+Copy [`pyscript/climate_schedule.py`](pyscript/climate_schedule.py) to `/config/pyscript/` and restart Home Assistant (later updates of the file only need *pyscript: Reload*). Schedules are saved to `/config/climate_schedules.json`.
 
-Services: `pyscript.climate_schedule_save`, `pyscript.climate_schedule_push`, `pyscript.climate_schedule_delete`, `pyscript.climate_schedule_boost`, `pyscript.climate_schedule_boost_cancel`, `pyscript.climate_schedule_sync_time`, `pyscript.climate_schedule_settings`, `pyscript.climate_schedule_home_today`.
+## 2. Install the card
 
-## 2. Card
+### Marketplace (Home Assistant 2026.11 and later)
+1. **Settings → Marketplace → Add from link** (adding a repository by link needs a GitHub account connected in the Marketplace).
+2. Paste `https://github.com/Thoky81/ha-danfoss-schedule-card` and install **Danfoss Schedule Card**.
+3. Reload the browser page. The dashboard resource is added automatically.
 
-### HACS (recommended)
-1. In HACS → ⋮ → **Custom repositories**
+### HACS (Home Assistant 2026.10 and older)
+1. HACS → ⋮ → **Custom repositories**
 2. Add `https://github.com/Thoky81/ha-danfoss-schedule-card`, type **Dashboard** (older HACS: **Lovelace**)
-3. Install **Danfoss Schedule Card**
-4. Refresh your browser (HACS adds the dashboard resource automatically)
+3. Install **Danfoss Schedule Card**, then reload the browser page (HACS adds the dashboard resource automatically)
 
 ### Manual
 1. Download `dist/danfoss-schedule-card.js` to `/config/www/danfoss-schedule-card.js`
-2. Settings → Dashboards → ⋮ Resources → add `/local/danfoss-schedule-card.js?v=1` (JavaScript module)
+2. Settings → Dashboards → ⋮ Resources → add `/local/danfoss-schedule-card.js?v=1` (JavaScript module). Raise `?v=` after every update so browsers load the new file.
 
-### Configuration
+## 3. Add the card
 Add the card from the dashboard card picker (**Danfoss Schedule Card**) and set it up in the visual editor:
 
 - **Schedule ID** – unique per room (e.g. `living_room`). Changing it starts a new, empty schedule.
-- **Valves** – pick the `climate.*` entities of your Danfoss Ally TRVs. All valves on one card get the same schedule.
+- **Valves** – pick the `climate.*` entities of your Danfoss Ally valves. All valves on one card get the same schedule.
 - **Mode** – *Native* programs the valves, *HA* lets Home Assistant set the temperature.
 - **Presets** – name, temperature and color of each preset. Applied with **Save & program** on the card.
 
@@ -62,7 +71,7 @@ icon: mdi:thermometer    # any mdi: icon, or an emoji
 temperature_sensor: sensor.living_room_temperature   # optional, room temperature in the header
 show_graph: true         # today's room temperature + target under the schedule (needs temperature_sensor)
 battery_low: 15          # %, valve battery shown red below this
-presence_persons: [person.tomas, person.zuzana]   # optional home mode, see Presence
+presence_persons: [person.alex, person.sam]       # optional home mode, see Presence
 presence_replace: [Away]  # presets raised while someone is home (default Away)
 presence_preset: Comfort  # …to this preset (default Comfort)
 climates:
@@ -97,7 +106,16 @@ Each valve is detected automatically from its device in HA, so one card can mix 
 
 `mode: ha` works with any climate entity, regardless of integration.
 
-## Using it
+## 4. First test (on one valve)
+1. Put a single TRV in `climates`, set a block change 5–10 minutes from now, and press Save & program.
+2. The dot turns green.
+   - ZHA: device → Manage Zigbee device → Thermostat (0x0201), read `programing_oper_mode`. It should be `1`.
+   - Zigbee2MQTT: in the Z2M frontend → device → Exposes, `programming_operation_mode` should be `schedule`. Check the Z2M log for `weekly_schedule` errors.
+3. At the change time the setpoint should move on its own. `setpoint_change_source` should read `schedule` (0x01).
+4. If the change happens at the wrong hour, the valve's clock or time zone is off. Use `mode: ha` until that is fixed.
+
+
+## Using the schedule card
 The card is **view-only** by default, so a stray tap (or a swipe on mobile) can't change anything.
 
 - Press **✎ Edit schedule** to change it. Pick a preset, then drag over the grid. The drag fills a **rectangle**: Mon→Fri × 08:00→17:00 in one move.
@@ -112,13 +130,6 @@ The card is **view-only** by default, so a stray tap (or a swipe on mobile) can'
 
 ### Temperature history
 With a room temperature sensor set, the bottom of the card shows **today** (or **yesterday**) laid out exactly like the schedule rows above: one column per half hour, in the colour and height of that half hour's target, with the room temperature as a line over it. So each column sits right under its cell in the grid. The rest of today is faded (planned), a line marks *now*. The scale is fixed at 5–35° (the Ally's range) on every card, so cards compare at a glance. Hover for exact values. The data comes from Home Assistant's history (recorder). Turn it off with *Show temperature history* in the editor.
-
-### Valve alerts (optional)
-Phone notifications for valve problems, independent of the card:
-- [`extras/danfoss_alerts.yaml`](extras/danfoss_alerts.yaml) – a package with two sensors: *Danfoss problems* (error codes from ZHA `sensor.danfoss_*_software_error` / Z2M `sensor.danfoss_*_system_status_code`, a valve without contact for 30 min, battery under 20 %, valves the schedule couldn't program) and a small memory for the automation. Put it in `/config/packages/` and enable packages in `configuration.yaml` (`homeassistant: packages: !include_dir_named packages`), then restart.
-- [`extras/danfoss_alerts_automation.yaml`](extras/danfoss_alerts_automation.yaml) – the notification automation. Add it in the UI (Settings → Automations → Create automation → ⋮ → *Edit in YAML* → paste → Save) so it stays editable there, and pick your phone in the two notify actions.
-
-A problem is sent once it has lasted **10 minutes** (`confirm_minutes`), so a valve dropping out for a minute sends nothing; each problem is sent once, and "all OK" when everything that was sent is solved. Valves are matched by entity ids starting with `danfoss_`.
 
 ### Presence (home mode)
 Pick one or more **people** in the card editor (*Presence: people*). While **at least one of them is home**, blocks of the presets in *Presence: raise these presets* (default **Away**) are raised to *Presence: raise to* (default **Comfort**) – e.g. working from home on a weekday. One person home is enough. A change of who is home only counts after it lasted **30 min** (both ways, *Presence: delay*), so short trips or tracking glitches don't move the valves; the header shows a pending change (*🏠 from 10:30*, *🏠 Home · until 14:30*). The header shows **🏠 Home** and the raised target; it never lowers a room, and a Boost takes priority. **🏠 Home today** on the card does the same by hand until midnight.
@@ -137,7 +148,7 @@ Preset names, temperatures and colors are edited in the **card editor** (dashboa
 
 New presets are added at the end. Only the last preset can be removed, and only when no block uses it (paint it over first), because removing one would shift the others.
 
-### Timeline (all rooms on one card)
+## Timeline card
 A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end. On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan. Hover a block for its times and preset.
 
 ```yaml
@@ -153,7 +164,60 @@ tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = sc
 
 It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs no setup and changes nothing.
 
-## How the valves are kept in sync
+## Extras
+
+### Valve alerts (optional)
+Phone notifications for valve problems, independent of the card:
+- [`extras/danfoss_alerts.yaml`](extras/danfoss_alerts.yaml) – a package with two sensors: *Danfoss problems* (error codes from ZHA `sensor.danfoss_*_software_error` / Z2M `sensor.danfoss_*_system_status_code`, a valve without contact for 30 min, battery under 20 %, valves the schedule couldn't program) and a small memory for the automation. Put it in `/config/packages/` and enable packages in `configuration.yaml` (`homeassistant: packages: !include_dir_named packages`), then restart.
+- [`extras/danfoss_alerts_automation.yaml`](extras/danfoss_alerts_automation.yaml) – the notification automation. Add it in the UI (Settings → Automations → Create automation → ⋮ → *Edit in YAML* → paste → Save) so it stays editable there, and pick your phone in the two notify actions.
+
+A problem is sent once it has lasted **10 minutes** (`confirm_minutes`), so a valve dropping out for a minute sends nothing; each problem is sent once, and "all OK" when everything that was sent is solved. Valves are matched by entity ids starting with `danfoss_`.
+
+## Troubleshooting
+| You see | What it means / what to do |
+|---|---|
+| **Backend not loaded** on the card | `climate_schedule.py` is missing or pyscript didn't load it. Copy it to `/config/pyscript/`, check the two pyscript settings in [Step 1](#1-install-the-backend-pyscript), run *pyscript: Reload* and look for pyscript errors in the Home Assistant log. |
+| A **red dot** on a valve | Programming failed. Hover the dot for the Zigbee error. `NWK_NO_ROUTE` or a timeout means the valve wasn't reachable: check the Zigbee mesh and the battery, then click the red dot to retry that valve, or press **Re-sync**. Failed valves are also retried on their own after 15 min, 1 h and 3 h. |
+| A valve marked **unavailable** / no contact | Home Assistant can't reach the valve, so nothing can be sent to it (tap the valve chip for details). Wake it with its button, or take the batteries out for 10 s. The schedule is sent again on its own once it is back. |
+| ⚠ *the valve clock is probably 2 h behind* | ZHA doesn't set the valve clock. The backend sets it once a day at 03:05 and before programming; to do it now, call `pyscript.climate_schedule_sync_time`. |
+| A valve **ignores the schedule** and holds one temperature | It dropped out of schedule mode (e.g. after a firmware update or a reset). The daily check re-programs it; **Re-sync** does it right away. |
+| A row turns **red** and Save is disabled | That day has more than 6 temperature blocks, the Danfoss limit. Merge some blocks. |
+| A valve shows *set 20.0° (max)* | The valve has its own max/min limit; its copy of the schedule is fitted into it. Not an error. |
+| The card looks old after an update | Reload the page; in the Companion app use **Settings → Reset frontend cache**. |
+
+## Reference
+
+### Services
+| Service | What it does |
+|---|---|
+| `pyscript.climate_schedule_save` | Save a schedule and program its valves (the card calls it on **Save & program**). |
+| `pyscript.climate_schedule_push` | Program the valves of a schedule again (`schedule_id`, optional `valve` for just one). **Re-sync** on the card. |
+| `pyscript.climate_schedule_delete` | Delete a schedule and put its valves back into plain setpoint mode. |
+| `pyscript.climate_schedule_boost` | Boost: `schedule_id`, `temperature`, `minutes` (0 = until the next block change). |
+| `pyscript.climate_schedule_boost_cancel` | End a running boost (`schedule_id`). |
+| `pyscript.climate_schedule_sync_time` | Set the valve clocks and check schedule mode now (ZHA valves). |
+| `pyscript.climate_schedule_settings` | Presence settings of a schedule (the card sends them by itself). |
+| `pyscript.climate_schedule_home_today` | Home mode by hand until midnight (`schedule_id`, `enable`). **🏠 Home today** on the card. |
+
+### Files
+| File | Goes to |
+|---|---|
+| `dist/danfoss-schedule-card.js` | installed by the Marketplace / HACS (or `/config/www/danfoss-schedule-card.js` manually) |
+| `pyscript/climate_schedule.py` | `/config/pyscript/climate_schedule.py` (always by hand) |
+| `extras/` | optional valve alerts, see [Extras](#extras) |
+| `preview.html` | local preview with a simulated Home Assistant (not needed in Home Assistant) |
+
+### Recorder (optional)
+Keep the schedule entities out of the recorder:
+```yaml
+recorder:
+  exclude:
+    entity_globs: [pyscript.climate_schedule_*]
+```
+
+<details>
+<summary><b>How the valves are kept in sync</b> (details)</summary>
+
 - On **Save**: `ClearWeeklySchedule`, then one `SetWeeklySchedule` per group of identical days (e.g. Mon–Fri + Sat–Sun = 2 commands), then `programming_operation_mode = 1`. Each valve is tried twice, 30 s apart; if all fail, that valve alone is tried again after 15 min, 1 h and 3 h (the tooltip shows the next try, and clicking the red dot retries it right away). A red dot shows the Zigbee error (hover it); `NWK_NO_ROUTE` or timeouts mean the valve wasn't reachable: check the mesh, then press **Re-sync**.
 - The Ally **loses its schedule after a battery change or OTA**, so the schedule is re-pushed automatically:
   - when a valve comes back from `unavailable` (60 s later, only that valve; ignored in the first 10 min after HA/pyscript starts, since a restart doesn't erase schedules, and ignored when 3 or more valves come back within 3 min: that is a Zigbee coordinator/mesh reconnect, the valves kept their schedule, and re-pushing all of them at once would flood the network)
@@ -163,17 +227,4 @@ It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs 
 - **Schedule mode check:** after a firmware update, a reset or a change in the valve's own menu, the Ally can be back in plain setpoint mode. It still has the schedule in memory but ignores it, and holds the last setpoint for days (one valve here held 25 °C for at least 10 days, most likely since its firmware update). Once a day, right after the clock sync, each valve of a native schedule is asked for `programming_operation_mode`, one valve at a time; a valve with the schedule bit off is re-programmed (and logs a warning). ZHA: the attribute is read from the valve itself, not from ZHA's cache. Zigbee2MQTT: its `programming_operation_mode` entity, refreshed with a `get` first. A valve that doesn't answer is skipped until the next day. `pyscript.climate_schedule_sync_time` runs the check too (ZHA valves).
 - Switching a schedule to `mode: ha`, or deleting it, puts the valves back into plain setpoint mode.
 
-## First test (do this on one valve)
-1. Put a single TRV in `climates`, set a block change 5–10 minutes from now, and press Save & program.
-2. The dot turns green.
-   - ZHA: device → Manage Zigbee device → Thermostat (0x0201), read `programing_oper_mode`. It should be `1`.
-   - Zigbee2MQTT: in the Z2M frontend → device → Exposes, `programming_operation_mode` should be `schedule`. Check the Z2M log for `weekly_schedule` errors.
-3. At the change time the setpoint should move on its own. `setpoint_change_source` should read `schedule` (0x01).
-4. If the change happens at the wrong hour, the valve's clock or time zone is off. Use `mode: ha` until that is fixed.
-
-Optional: keep the schedule entities out of the recorder:
-```yaml
-recorder:
-  exclude:
-    entity_globs: [pyscript.climate_schedule_*]
-```
+</details>
