@@ -11,6 +11,7 @@ Week schedules for Danfoss Ally radiator valves (ZHA and/or Zigbee2MQTT). The sc
 - Room temperature history under the schedule, valve setpoints, battery and status on the card
 - Valves re-programmed automatically after a battery change, clock and schedule mode checked daily
 - **New in v1.20: timeline card** – today's (or tomorrow's) schedule of every room on one card, in the same file
+- **Heating dashboard example** – room tiles, pop-ups, chips, heat-demand chart and a maintenance view, ready to paste (see `examples/heating-dashboard/` in the repository)
 
 <img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="520" alt="Timeline card">
 

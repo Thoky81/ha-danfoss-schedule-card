@@ -1,0 +1,27 @@
+# Helpers for the "Heat demand" chart of the heating dashboard example: the average of how far the
+# valves on each floor are open. Put this file in /config/packages/ (configuration.yaml needs
+#   homeassistant:
+#     packages: !include_dir_named packages
+# ) and restart. Or create the same as UI helpers: Settings > Devices & services > Helpers >
+# Create helper > Combine the state of several sensors (type: arithmetic mean).
+sensor:
+  - platform: min_max
+    name: Heating demand ground floor
+    unique_id: heating_demand_ground_floor
+    type: mean
+    round_digits: 0
+    entity_ids:
+      - sensor.danfoss_living_room_1_pi_heating_demand
+      - sensor.danfoss_living_room_2_pi_heating_demand
+      - sensor.danfoss_kitchen_pi_heating_demand
+      - sensor.danfoss_office_pi_heating_demand
+      - sensor.danfoss_hallway_pi_heating_demand
+  - platform: min_max
+    name: Heating demand first floor
+    unique_id: heating_demand_first_floor
+    type: mean
+    round_digits: 0
+    entity_ids:
+      - sensor.danfoss_bedroom_pi_heating_demand
+      - sensor.danfoss_kids_room_1_pi_heating_demand
+      - sensor.danfoss_kids_room_2_pi_heating_demand

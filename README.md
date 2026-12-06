@@ -17,6 +17,8 @@ Paint a week schedule for your Danfoss Ally radiator valves on a dashboard card.
 
 <img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/timeline.png" width="560" alt="Timeline card: one strip per room with today's schedule">
 
+**Want a whole heating dashboard?** The [heating dashboard example](#heating-dashboard-example) has compact room tiles, room pop-ups, status chips, a heat-demand chart and a maintenance view, ready to paste.
+
 ## Requirements
 - **Danfoss Ally** radiator thermostats (eTRV), paired with **ZHA** or **Zigbee2MQTT** (both can be mixed on one card).
 - **[pyscript](https://github.com/custom-components/pyscript)** – the backend that talks to the valves runs in it.
@@ -151,11 +153,11 @@ Preset names, temperatures and colors are edited in the **card editor** (dashboa
 New presets are added at the end. Only the last preset can be removed, and only when no block uses it (paint it over first), because removing one would shift the others.
 
 ## Timeline card
-A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end. On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan. Hover a block for its times and preset.
+A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end. On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan; the right column then shows each room's target at the same time tomorrow, marked by a dashed line. Hover a block for its times and preset.
 
 ```yaml
 type: custom:danfoss-schedule-timeline-card
-title: Today, all rooms          # optional
+title: All rooms                # optional
 rooms:                           # optional, default: every schedule the backend has, sorted by title
   - living_room                  # a schedule_id …
   - schedule_id: kids_room       # … or with a name and a room temperature sensor
@@ -165,6 +167,11 @@ tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = sc
 ```
 
 It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs no setup and changes nothing.
+
+## Heating dashboard example
+[`examples/heating-dashboard/`](examples/heating-dashboard/) is a complete heating dashboard to paste into the raw configuration editor: status chips, a *needs attention* banner, compact room tiles (one `button-card` template), a Bubble Card pop-up per room with its schedule card, the timeline card, a boiler thermostat, a heat-demand chart per floor and a maintenance view with every valve's battery and status. It needs button-card, Mushroom, Bubble Card and ApexCharts card. The [guide](examples/heating-dashboard/README.md) lists what to replace and how to add a room.
+
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/heating-dashboard/overview.png" width="820" alt="Heating dashboard example: chips, attention banner, room tiles, boiler, timeline and heat-demand chart">
 
 ## Extras
 
@@ -207,6 +214,7 @@ A problem is sent once it has lasted **10 minutes** (`confirm_minutes`), so a va
 | `dist/danfoss-schedule-card.js` | installed by the Marketplace / HACS (or `/config/www/danfoss-schedule-card.js` manually) |
 | `pyscript/climate_schedule.py` | `/config/pyscript/climate_schedule.py` (always by hand) |
 | `extras/` | optional valve alerts, see [Extras](#extras) |
+| `examples/heating-dashboard/` | heating dashboard example, see [Heating dashboard example](#heating-dashboard-example) |
 | `preview.html` | local preview with a simulated Home Assistant (not needed in Home Assistant) |
 
 ### Recorder (optional)

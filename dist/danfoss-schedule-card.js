@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.20.3';
+  const VERSION = '1.20.4';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -983,8 +983,8 @@
         else if (today && ps.active) { tgt = ps.temp != null ? +ps.temp : +(presets.find((p) => p.name === ps.preset)?.temp ?? tgt); tag = 'home'; }
         const rt = r.sensor ? reading(st[r.sensor]?.state) : NaN;
         return `<div class="nm${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${rt != null && !isNaN(rt) ? `<small>${rt.toFixed(1)}°</small>` : ''}</div>
-          <div class="strip${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}">${segs}${today ? `<i class="now" style="left:${(np.min / 1440) * 100}%"></i>` : ''}</div>
-          <div class="tg">${!today || isNaN(tgt) ? '' : `${tgt % 1 ? tgt.toFixed(1) : tgt}°`}${tag ? `<small class="${tag}">${tag}</small>` : ''}</div>`;
+          <div class="strip${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}">${segs}<i class="${today ? 'now' : 'same'}" style="left:${(np.min / 1440) * 100}%"></i></div>
+          <div class="tg"${today ? '' : ` title="${esc(`Target tomorrow at ${fmt(np.min)}`)}"`}>${isNaN(tgt) ? '' : `${tgt % 1 ? tgt.toFixed(1) : tgt}°`}${tag ? `<small class="${tag}">${tag}</small>` : ''}</div>`;
       }).join('');
       this.shadowRoot.querySelector('.wrap').innerHTML = `
         <div class="hd"><span class="t">${esc(this._cfg.title)}</span>
@@ -1018,6 +1018,7 @@
   .strip .boost{background:repeating-linear-gradient(45deg,#ff453a 0 4px,rgba(255,255,255,.75) 4px 7px);box-shadow:inset 0 0 0 1.5px #c9241b}
   .strip.none{font-size:11px;color:var(--secondary-text-color);display:flex;align-items:center;padding-left:8px}
   .now{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--primary-text-color)}
+  .same{position:absolute;top:0;bottom:0;margin-left:-1px;border-left:2px dashed var(--primary-text-color);opacity:.45}
   .tap{cursor:pointer}
   .tg{text-align:right;font-weight:500;line-height:1.15;display:flex;flex-direction:column;align-items:flex-end}
   .tg small{font-size:10px;font-weight:400;color:var(--secondary-text-color)}

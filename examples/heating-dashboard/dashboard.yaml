@@ -1,0 +1,673 @@
+# Heating dashboard example for the Danfoss Ally week schedule card.
+# Paste the whole file into a new dashboard: Settings > Dashboards > Add dashboard > New dashboard
+# from scratch > open it > pencil > three dots > Raw configuration editor. Then replace the entity ids
+# (see README.md next to this file). Needs: button-card, Mushroom, Bubble Card and ApexCharts card.
+
+button_card_templates:
+  # Compact room tile: room temperature, target, current preset and one bar per valve (how far it is open).
+  # Reads the schedule entity of the backend (pyscript.climate_schedule_<id>) and the valves.
+  heating_room:
+    show_name: false
+    show_icon: false
+    show_state: false
+    hold_action:
+      action: none
+    styles:
+      card:
+        - padding: 11px 12px 10px
+        - height: 100%
+        # red frame when a valve of the room is offline
+        - border: >-
+            [[[ const off = (variables.climates || []).some(id => !states[id] || states[id].state === 'unavailable'); return off ? '2px solid color-mix(in srgb, var(--error-color) 50%, transparent)' : '2px solid transparent'; ]]]
+      grid:
+        - grid-template-areas: '"tile"'
+        - grid-template-columns: 1fr
+      custom_fields:
+        tile:
+          - width: 100%
+          - text-align: left
+          - align-self: start
+    custom_fields:
+      tile: |
+        [[[
+        const v = variables, A = (entity && entity.attributes) || {};
+        const presets = A.presets || [], days = A.days || [], status = A.status || {};
+        const two = n => String(n).padStart(2, '0');
+        const hm = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+        const now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+        const di = (now.getDay() + 6) % 7, slot = Math.floor(nowMin / 30);
+        const row = days[di] || '', prev = days[(di + 6) % 7] || '';
+        const pi = row.length === 48 ? +row[slot] : -1;
+        let back = 0;
+        for (let k = 1; k < 48 && pi >= 0; k++) {
+          const s = slot - k, c = s >= 0 ? row[s] : prev[48 + s];
+          if (c === undefined || +c !== pi) break;
+          back = k;
+        }
+        const sinceMin = nowMin - (slot - back) * 30;
+        const startAt = new Date(now.getTime() - sinceMin * 60000);
+        const byName = n => presets.find(p => p.name === n);
+        const ps = A.presence_state || {};
+        let pre = presets[pi], label = pre ? pre.name : '–', color = pre ? pre.color : 'var(--disabled-text-color)';
+        if (A.boost) { label = 'Boost'; color = '#ff453a'; }
+        else if (ps.active && byName(ps.preset)) { pre = byName(ps.preset); label = `${pre.name} · home`; color = pre.color; }
+        else if ((v.presence || []).length) label += ' · presence';
+        const vs = (v.climates || []).map(id => {
+          const c = states[id], off = !c || c.state === 'unavailable', st = status[id] || {};
+          const ds = states[id.replace('climate.', 'sensor.') + '_pi_heating_demand'];
+          const d = ds && !isNaN(parseFloat(ds.state)) ? Math.max(0, Math.min(100, parseFloat(ds.state))) : null;
+          return { id, off, err: !off && st.state === 'error', pend: !off && st.state === 'pending', d,
+            set: off ? NaN : parseFloat(c.attributes.temperature), cur: off ? NaN : parseFloat(c.attributes.current_temperature),
+            since: c ? new Date(c.last_changed) : null,
+            name: ((c && c.attributes.friendly_name) || id).replace(/^Danfoss /, '') };
+        });
+        const rs = states[v.temp_sensor];
+        let t = rs ? parseFloat(rs.state) : NaN;
+        if (isNaN(t)) { const cs = vs.map(x => x.cur).filter(x => !isNaN(x)); t = cs.length ? cs.reduce((a, b) => a + b) / cs.length : NaN; }
+        const sets = [...new Set(vs.map(x => x.set).filter(x => !isNaN(x)))].sort((a, b) => a - b);
+        const tgt = sets.length ? sets[sets.length - 1] : NaN;
+        const fmtT = x => (x % 1 ? x.toFixed(1) : String(x));
+        const tgtTxt = !sets.length ? (pre ? `${fmtT(+pre.temp)}°` : '–') : sets.length > 1 ? `${fmtT(sets[0])}–${fmtT(tgt)}°` : `${fmtT(tgt)}°`;
+        const offs = vs.filter(x => x.off), errs = vs.filter(x => x.err);
+        const avail = vs.filter(x => !x.off && x.d != null);
+        const cold = !isNaN(t) && !isNaN(tgt) && t < tgt - 3 && avail.length && avail.every(x => x.d >= 90) && sinceMin >= 60;
+        let hint = '', hintColor = 'var(--secondary-text-color)';
+        if (offs.length) {
+          const o = offs[0], dd = o.since, today = dd && dd.toDateString() === now.toDateString();
+          hint = !dd ? `${o.id} not found` : `${vs.length > 1 ? o.name + ' ' : 'Valve '}offline since ${(today ? '' : `${dd.getDate()}.${dd.getMonth() + 1}. `) + hm(dd)}`;
+          hintColor = 'var(--error-color)';
+        } else if (errs.length) { hint = 'Schedule not programmed, retrying'; hintColor = 'var(--error-color)'; }
+        else if (vs.some(x => x.pend)) { hint = 'Sending the schedule to the valve…'; hintColor = 'var(--warning-color)'; }
+        else if (cold) { hint = `${(tgt - t).toFixed(1)}° short, valve${avail.length > 1 ? 's' : ''} fully open`; hintColor = 'var(--info-color)'; }
+        else if (!A.boost && !ps.active && pre && sinceMin < 30 && !isNaN(t) && !isNaN(tgt) && t < tgt - 1) hint = `${pre.name} since ${hm(startAt)}, warming up`;
+        const sec = 'var(--secondary-text-color)';
+        const allOff = vs.length && vs.every(x => x.off);
+        const pctTxt = allOff ? 'offline' : vs.map(x => x.off ? 'off' : x.d == null ? '?' : Math.round(x.d)).join(' · ') + (vs.some(x => !x.off) ? ' %' : '');
+        const bars = vs.map(x => x.off
+          ? `<div title="${x.name}: offline" style="flex:1;height:6px;border-radius:3px;opacity:.7;background:repeating-linear-gradient(45deg,var(--error-color) 0 3px,transparent 3px 6px)"></div>`
+          : `<div title="${x.name}: ${x.d == null ? '?' : Math.round(x.d) + ' % open'}" style="flex:1;height:6px;border-radius:3px;background:var(--secondary-background-color);overflow:hidden"><div style="height:100%;width:${x.d || 0}%;background:${x.err ? 'var(--error-color)' : '#ff8a3d'}"></div></div>`).join('');
+        const ic = (icon) => `<ha-icon icon="${icon}" style="--mdc-icon-size:13px;flex:none;margin-top:-1px"></ha-icon>`;
+        return `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+            <span style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:62%">${v.title}</span>
+            <span style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:${sec};white-space:nowrap;overflow:hidden;min-width:0">
+              <span style="width:8px;height:8px;border-radius:50%;flex:none;background:${color}"></span><span style="overflow:hidden;text-overflow:ellipsis">${label}</span></span>
+          </div>
+          <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px">
+            <div style="min-width:0">
+              <div style="display:flex;align-items:center;gap:3px;font-size:10.5px;color:${sec}">${ic('mdi:thermometer')}room</div>
+              <div style="font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:${cold ? 'var(--info-color)' : 'var(--primary-text-color)'}">${isNaN(t) ? '–' : t.toFixed(1) + '°'}</div>
+            </div>
+            <div style="text-align:right;flex:none">
+              <div style="font-size:10.5px;color:${sec}">target</div>
+              <div style="font-size:17px;font-weight:600;line-height:1.35">${tgtTxt}</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;margin-top:8px;padding-top:7px;border-top:1px solid var(--divider-color);font-size:10.5px;color:${sec}">
+            ${ic('mdi:radiator')}<span style="flex:none">${vs.length > 1 ? 'valves' : 'valve'}</span>
+            <div style="display:flex;gap:3px;flex:1;min-width:20px">${bars}</div>
+            <span style="flex:none;font-weight:600;color:${offs.length ? 'var(--error-color)' : 'var(--primary-text-color)'}">${pctTxt}</span>
+          </div>
+          ${hint ? `<div style="font-size:11px;margin-top:5px;color:${hintColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hint}</div>` : ''}`;
+        ]]]
+
+views:
+  - title: Overview
+    path: overview
+    icon: mdi:home-thermometer
+    type: sections
+    max_columns: 3
+    sections:
+      # Status chips and the "needs attention" banner
+      - type: grid
+        column_span: 3
+        cards:
+          - type: custom:mushroom-chips-card
+            grid_options:
+              columns: full
+              rows: auto
+            chips:
+              - type: template
+                icon: mdi:thermometer
+                icon_color: blue
+                content: "{{ states('sensor.outdoor_temperature') | round(1) }}° outside"
+                tap_action:
+                  action: more-info
+                  entity: sensor.outdoor_temperature
+              - type: template
+                icon: "{{ 'mdi:fire' if state_attr('climate.boiler', 'hvac_action') == 'heating' else 'mdi:fire-off' }}"
+                icon_color: "{{ 'deep-orange' if state_attr('climate.boiler', 'hvac_action') == 'heating' else 'grey' }}"
+                content: >-
+                  {% set c = 'climate.boiler' %}{% if states(c) in ['unavailable', 'unknown'] %}Boiler offline{% else
+                  %}{{ 'Boiler heating' if state_attr(c, 'hvac_action') == 'heating' else 'Boiler idle' }} · {{
+                  state_attr(c, 'current_temperature') }} → {{ state_attr(c, 'temperature') }}°{% endif %}
+                tap_action:
+                  action: more-info
+                  entity: climate.boiler
+              - type: template
+                icon: "{{ 'mdi:home-account' if states.person | selectattr('state', 'eq', 'home') | list else 'mdi:home-export-outline' }}"
+                icon_color: "{{ 'green' if states.person | selectattr('state', 'eq', 'home') | list else 'grey' }}"
+                content: >-
+                  {% set h = states.person | selectattr('state', 'eq', 'home') | map(attribute='name') | list %}{{
+                  h | join(', ') ~ ' home' if h else 'Nobody home' }}
+              - type: template
+                icon: mdi:radiator
+                icon_color: orange
+                content: >-
+                  {% set d = states.sensor | selectattr('entity_id', 'search', '^sensor\\.danfoss_.*_pi_heating_demand$')
+                  | rejectattr('state', 'in', ['unknown', 'unavailable']) | map(attribute='state') | map('float', 0) | list %}{{
+                  d | select('gt', 5) | list | count }} of {{ states.climate | selectattr('entity_id', 'search', '^climate\\.danfoss_')
+                  | list | count }} valves open
+              - type: template
+                icon: "{{ 'mdi:check-circle' if states('sensor.danfoss_problems') | int(0) == 0 else 'mdi:alert-circle' }}"
+                icon_color: "{{ 'green' if states('sensor.danfoss_problems') | int(0) == 0 else 'red' }}"
+                content: >-
+                  {% set n = states('sensor.danfoss_problems') | int(0) %}{{ 'Valves OK' if n == 0 else n ~ (' problem' if n == 1 else ' problems') }}
+                tap_action:
+                  action: more-info
+                  entity: sensor.danfoss_problems
+          # Only visible while sensor.danfoss_problems (extras/danfoss_alerts.yaml) reports something
+          - type: markdown
+            grid_options:
+              columns: full
+              rows: auto
+            visibility:
+              - condition: numeric_state
+                entity: sensor.danfoss_problems
+                above: 0
+            content: >-
+              {% set p = state_attr('sensor.danfoss_problems', 'problems') or [] %}<ha-alert alert-type="error"
+              title="Needs attention ({{ p | count }})">{% for x in p %}<b>{{ x }}</b><br>{% if 'no contact' in x
+              %}<small>Wake the valve with its button, or take the batteries out for 10 s. The schedule is sent again
+              on its own once it is back.</small>{% elif 'low (under' in x %}<small>Replace the batteries soon, the
+              valve stops working when they run out.</small>{% elif 'clock' in x %}<small>The backend sets the clock
+              again on its own (up to 5 tries over 5 hours).</small>{% elif 'not programmed' in x %}<small>The backend
+              retries on its own; open the room and tap the red dot to try now.</small>{% else %}<small>Open the
+              valve in Settings > Devices to see the error.</small>{% endif %}{% if not loop.last %}<br><br>{% endif
+              %}{% endfor %}</ha-alert>
+
+      # Room tiles. A tap opens the room's pop-up (last section) with its schedule card.
+      - type: grid
+        column_span: 2
+        cards:
+          - type: heading
+            heading: Rooms
+            icon: mdi:radiator
+          - type: heading
+            heading: Ground floor
+            heading_style: subtitle
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_living_room
+            variables:
+              title: Living room
+              temp_sensor: sensor.living_room_temperature
+              climates: [climate.danfoss_living_room_1, climate.danfoss_living_room_2]
+              presence: [person.alex, person.sam]
+            triggers_update: [sensor.living_room_temperature, climate.danfoss_living_room_1, climate.danfoss_living_room_2, sensor.danfoss_living_room_1_pi_heating_demand, sensor.danfoss_living_room_2_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-living_room"
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_kitchen
+            variables:
+              title: Kitchen
+              temp_sensor: sensor.kitchen_temperature
+              climates: [climate.danfoss_kitchen]
+              presence: [person.alex, person.sam]
+            triggers_update: [sensor.kitchen_temperature, climate.danfoss_kitchen, sensor.danfoss_kitchen_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-kitchen"
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_office
+            variables:
+              title: Office
+              temp_sensor: sensor.office_temperature
+              climates: [climate.danfoss_office]
+            triggers_update: [sensor.office_temperature, climate.danfoss_office, sensor.danfoss_office_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-office"
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_hallway
+            variables:
+              title: Hallway
+              temp_sensor: sensor.hallway_temperature
+              climates: [climate.danfoss_hallway]
+            triggers_update: [sensor.hallway_temperature, climate.danfoss_hallway, sensor.danfoss_hallway_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-hallway"
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: heading
+            heading: First floor
+            heading_style: subtitle
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_bedroom
+            variables:
+              title: Bedroom
+              temp_sensor: sensor.bedroom_temperature
+              climates: [climate.danfoss_bedroom]
+            triggers_update: [sensor.bedroom_temperature, climate.danfoss_bedroom, sensor.danfoss_bedroom_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-bedroom"
+            grid_options:
+              columns: 6
+              rows: auto
+          - type: custom:button-card
+            template: heating_room
+            entity: pyscript.climate_schedule_kids_room
+            variables:
+              title: Kids room
+              temp_sensor: sensor.kids_room_temperature
+              climates: [climate.danfoss_kids_room_1, climate.danfoss_kids_room_2]
+            triggers_update: [sensor.kids_room_temperature, climate.danfoss_kids_room_1, climate.danfoss_kids_room_2, sensor.danfoss_kids_room_1_pi_heating_demand, sensor.danfoss_kids_room_2_pi_heating_demand, sensor.time]
+            tap_action:
+              action: navigate
+              navigation_path: "#heating-kids_room"
+            grid_options:
+              columns: 6
+              rows: auto
+
+      # Main thermostat / boiler (any climate entity)
+      - type: grid
+        cards:
+          - type: heading
+            heading: Boiler
+            icon: mdi:water-boiler
+          - type: thermostat
+            entity: climate.boiler
+            grid_options:
+              columns: full
+              rows: 5
+
+      # Today's schedule of every room; a tap on a row opens the room's pop-up
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Schedules
+            icon: mdi:timeline-clock-outline
+          - type: custom:danfoss-schedule-timeline-card
+            title: All rooms
+            tap_navigation: "#heating-{id}"
+            grid_options:
+              columns: full
+              rows: auto
+            rooms:
+              - schedule_id: living_room
+                name: Living room
+                temperature_sensor: sensor.living_room_temperature
+              - schedule_id: kitchen
+                name: Kitchen
+                temperature_sensor: sensor.kitchen_temperature
+              - schedule_id: office
+                name: Office
+                temperature_sensor: sensor.office_temperature
+              - schedule_id: hallway
+                name: Hallway
+                temperature_sensor: sensor.hallway_temperature
+              - schedule_id: bedroom
+                name: Bedroom
+                temperature_sensor: sensor.bedroom_temperature
+              - schedule_id: kids_room
+                name: Kids room
+                temperature_sensor: sensor.kids_room_temperature
+
+      # How far the valves are open per floor (helpers from heating_dashboard_package.yaml),
+      # when the boiler was heating, and the outside temperature
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Heat demand
+            icon: mdi:chart-areaspline
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: full
+              rows: auto
+            graph_span: 24h
+            header:
+              show: true
+              title: How far the valves are open, per floor · last 24 h
+              show_states: true
+              colorize_states: true
+            apex_config:
+              chart:
+                height: 280
+              legend:
+                show: true
+                position: bottom
+              tooltip:
+                shared: true
+                x:
+                  format: HH:mm
+              xaxis:
+                labels:
+                  datetimeUTC: false
+            yaxis:
+              - id: demand
+                min: 0
+                max: 100
+                decimals: 0
+                apex_config:
+                  tickAmount: 4
+                  title:
+                    text: "% open"
+              - id: temp
+                opposite: true
+                decimals: 0
+                apex_config:
+                  tickAmount: 4
+                  title:
+                    text: °C outside
+            series:
+              - entity: climate.boiler
+                attribute: hvac_action
+                name: Boiler heating
+                yaxis_id: demand
+                type: area
+                curve: stepline
+                color: "#9e9e9e"
+                opacity: 0.18
+                stroke_width: 0
+                transform: "return x === 'heating' ? 100 : 0;"
+                show:
+                  in_header: false
+                  legend_value: false
+              - entity: sensor.heating_demand_ground_floor
+                name: Ground floor
+                yaxis_id: demand
+                type: line
+                curve: smooth
+                color: "#ff8a3d"
+                stroke_width: 2
+                group_by:
+                  func: avg
+                  duration: 10min
+                show:
+                  legend_value: false
+              - entity: sensor.heating_demand_first_floor
+                name: First floor
+                yaxis_id: demand
+                type: line
+                curve: smooth
+                color: "#5e5ce6"
+                stroke_width: 2
+                group_by:
+                  func: avg
+                  duration: 10min
+                show:
+                  legend_value: false
+              - entity: sensor.outdoor_temperature
+                name: Outside
+                yaxis_id: temp
+                type: line
+                curve: smooth
+                color: "#0a84ff"
+                stroke_width: 1.5
+                group_by:
+                  func: avg
+                  duration: 30min
+                show:
+                  legend_value: false
+
+      # One Bubble Card pop-up per room, opened by the tiles and the timeline (#heating-<schedule_id>).
+      # The schedule card of each room lives here.
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-living_room"
+            name: Living room
+            icon: mdi:sofa
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: living_room
+                title: Living room
+                icon: mdi:sofa
+                climates: [climate.danfoss_living_room_1, climate.danfoss_living_room_2]
+                temperature_sensor: sensor.living_room_temperature
+                show_graph: true
+                presence_persons: [person.alex, person.sam]
+                presence_replace: [Away, Eco]
+                presence_preset: Comfort
+                grid_options:
+                  columns: full
+                  rows: auto
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-kitchen"
+            name: Kitchen
+            icon: mdi:silverware-fork-knife
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: kitchen
+                title: Kitchen
+                icon: mdi:silverware-fork-knife
+                climates: [climate.danfoss_kitchen]
+                temperature_sensor: sensor.kitchen_temperature
+                show_graph: true
+                presence_persons: [person.alex, person.sam]
+                presence_replace: [Away, Eco]
+                presence_preset: Comfort
+                grid_options:
+                  columns: full
+                  rows: auto
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-office"
+            name: Office
+            icon: mdi:desk
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: office
+                title: Office
+                icon: mdi:desk
+                climates: [climate.danfoss_office]
+                temperature_sensor: sensor.office_temperature
+                show_graph: true
+                grid_options:
+                  columns: full
+                  rows: auto
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-hallway"
+            name: Hallway
+            icon: mdi:door
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: hallway
+                title: Hallway
+                icon: mdi:door
+                climates: [climate.danfoss_hallway]
+                temperature_sensor: sensor.hallway_temperature
+                show_graph: true
+                grid_options:
+                  columns: full
+                  rows: auto
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-bedroom"
+            name: Bedroom
+            icon: mdi:bed-king-outline
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: bedroom
+                title: Bedroom
+                icon: mdi:bed-king-outline
+                climates: [climate.danfoss_bedroom]
+                temperature_sensor: sensor.bedroom_temperature
+                show_graph: true
+                grid_options:
+                  columns: full
+                  rows: auto
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#heating-kids_room"
+            name: Kids room
+            icon: mdi:teddy-bear
+            width_desktop: 820px
+            cards:
+              - type: custom:danfoss-schedule-card
+                schedule_id: kids_room
+                title: Kids room
+                icon: mdi:teddy-bear
+                climates: [climate.danfoss_kids_room_1, climate.danfoss_kids_room_2]
+                temperature_sensor: sensor.kids_room_temperature
+                show_graph: true
+                grid_options:
+                  columns: full
+                  rows: auto
+
+  - title: Maintenance
+    path: maintenance
+    icon: mdi:wrench-clock
+    type: sections
+    max_columns: 3
+    sections:
+      # Every climate.danfoss_* valve, lowest battery first: errors, open window, how far open,
+      # where the setpoint came from and when the backend last programmed it
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Valves · lowest battery first
+            icon: mdi:radiator
+          - type: custom:button-card
+            entity: sensor.danfoss_problems
+            show_name: false
+            show_icon: false
+            show_state: false
+            triggers_update: all
+            tap_action:
+              action: none
+            hold_action:
+              action: none
+            styles:
+              card:
+                - padding: 12px 14px
+                - cursor: default
+              grid:
+                - grid-template-areas: '"t"'
+                - grid-template-columns: 1fr
+              custom_fields:
+                t:
+                  - width: 100%
+                  - text-align: left
+                  - overflow: hidden
+            custom_fields:
+              t: |
+                [[[
+                const sec = 'var(--secondary-text-color)';
+                const two = n => String(n).padStart(2, '0');
+                const now = new Date();
+                const when = d => (d.toDateString() === now.toDateString() ? '' : `${d.getDate()}.${d.getMonth() + 1}. `) + `${two(d.getHours())}:${two(d.getMinutes())}`;
+                const prog = {};
+                Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).forEach(id => {
+                  Object.entries(states[id].attributes.status || {}).forEach(([v, st]) => { prog[v] = st; });
+                });
+                const num = id => { const s = states[id]; const n = s ? parseFloat(s.state) : NaN; return isNaN(n) ? null : n; };
+                const rows = Object.keys(states).filter(id => /^climate\.danfoss_/.test(id)).map(id => {
+                  const c = states[id], o = id.slice(8), z2m = (hass.entities?.[id]?.platform) === 'mqtt';
+                  const bat = num(`sensor.${o}_battery`), err = [], note = [];
+                  const st = prog[id];
+                  if (c.state === 'unavailable') err.push(`offline since ${when(new Date(c.last_changed))}`);
+                  else {
+                    let w = '';
+                    if (z2m) {
+                      const sc = states[`sensor.${o}_system_status_code`]?.state || '';
+                      if (sc && !['ok', 'unknown', 'unavailable'].includes(sc)) err.push(sc.replace(/_/g, ' ').replace(/,/g, ', '));
+                      w = (states[`sensor.${o}_window_open_internal`]?.state || '').toLowerCase();
+                    } else {
+                      const se = states[`sensor.${o}_software_error`];
+                      if (se) Object.entries(se.attributes).forEach(([k, v]) => { if (v === true) err.push(k.toLowerCase().replace(/_/g, ' ')); });
+                      w = (states[`sensor.${o}_open_window_detected`]?.state || '').toLowerCase();
+                    }
+                    if (st && st.state === 'error') err.push('not programmed');
+                    if (w.startsWith('open')) note.push('window open, valve closed');
+                  }
+                  const src = states[`sensor.${o}_setpoint_change_source`]?.state;
+                  return { id, name: (c.attributes.friendly_name || id).replace(/^Danfoss /, ''), via: z2m ? 'Z2M' : 'ZHA', bat, err, note,
+                    open: num(`sensor.${o}_pi_heating_demand`),
+                    src: src && !['unknown', 'unavailable'].includes(src) ? src.charAt(0).toUpperCase() + src.slice(1) : '–',
+                    prog: st && st.at ? { s: st.state, at: new Date(st.at) } : null };
+                }).sort((a, b) => (a.bat ?? -1) - (b.bat ?? -1));
+                const bad = rows.filter(r => r.err.length), win = rows.filter(r => r.note.length), low = rows.find(r => r.bat != null);
+                const batCol = b => b < 20 ? 'var(--error-color)' : b < 35 ? 'var(--warning-color)' : 'var(--success-color)';
+                const progCol = s => s === 'ok' ? 'var(--success-color)' : s === 'error' ? 'var(--error-color)' : 'var(--warning-color)';
+                const th = 'text-align:left;font-weight:500;font-size:11.5px;color:' + sec + ';padding:6px 8px;border-bottom:1px solid var(--divider-color);white-space:nowrap';
+                const td = 'padding:7px 8px;border-bottom:1px solid var(--divider-color);white-space:nowrap';
+                const body = rows.map(r => `<tr>
+                  <td style="${td}"><span style="font-weight:500">${r.name}</span> <span style="font-size:10.5px;color:${sec};margin-left:3px">${r.via}</span></td>
+                  <td style="${td}">${r.bat == null ? `<span style="color:${sec}">–</span>` : `<span style="display:inline-block;width:46px;height:7px;border-radius:4px;background:var(--secondary-background-color);vertical-align:middle;margin-right:7px;overflow:hidden"><span style="display:block;height:100%;width:${r.bat}%;background:${batCol(r.bat)}"></span></span>${Math.round(r.bat)} %`}</td>
+                  <td style="${td}">${r.err.length ? `<span style="color:var(--error-color)">● ${r.err.join(', ')}</span>` : r.note.length ? `<span style="color:var(--warning-color)">● ${r.note.join(', ')}</span>` : `<span style="color:var(--success-color)">●</span> ok`}</td>
+                  <td style="${td};text-align:right">${r.open == null ? `<span style="color:${sec}">–</span>` : Math.round(r.open) + ' %'}</td>
+                  <td style="${td};color:${r.src === 'Schedule' ? sec : 'var(--primary-text-color)'}">${r.src}</td>
+                  <td style="${td}">${r.prog ? `<span style="color:${progCol(r.prog.s)}">●</span> <span style="color:${sec}">${when(r.prog.at)}</span>` : `<span style="color:${sec}">–</span>`}</td>
+                </tr>`).join('');
+                const pill = (txt, col) => `<span style="display:inline-block;font-size:12px;font-weight:500;padding:3px 9px;border-radius:6px;margin:0 6px 6px 0;color:${col};background:color-mix(in srgb, ${col} 14%, transparent)">${txt}</span>`;
+                return `
+                  <div style="margin-bottom:6px">
+                    ${pill(rows.length + ' valves', 'var(--primary-text-color)')}
+                    ${pill(bad.length ? bad.length + (bad.length === 1 ? ' error' : ' errors') : 'no errors', bad.length ? 'var(--error-color)' : 'var(--success-color)')}
+                    ${win.length ? pill(win.length + (win.length === 1 ? ' window open' : ' windows open'), 'var(--warning-color)') : ''}
+                    ${low ? pill(`lowest battery: ${low.name} ${Math.round(low.bat)} %`, batCol(low.bat)) : ''}
+                  </div>
+                  <div style="overflow-x:auto">
+                  <table style="width:100%;border-collapse:collapse;font-size:13px">
+                    <thead><tr><th style="${th}">Valve</th><th style="${th}">Battery</th><th style="${th}">Status</th><th style="${th};text-align:right">Open</th><th style="${th}">Setpoint from</th><th style="${th}">Last programmed</th></tr></thead>
+                    <tbody>${body}</tbody>
+                  </table></div>`;
+                ]]]
+            grid_options:
+              columns: full
+              rows: auto
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: Battery trend
+            icon: mdi:battery-clock
+          - type: statistics-graph
+            title: Valve batteries, last 90 days
+            chart_type: line
+            period: day
+            days_to_show: 90
+            stat_types: [mean]
+            min_y_axis: 0
+            max_y_axis: 100
+            entities:
+              - sensor.danfoss_living_room_1_battery
+              - sensor.danfoss_living_room_2_battery
+              - sensor.danfoss_kitchen_battery
+              - sensor.danfoss_office_battery
+              - sensor.danfoss_hallway_battery
+              - sensor.danfoss_bedroom_battery
+              - sensor.danfoss_kids_room_1_battery
+              - sensor.danfoss_kids_room_2_battery
+            grid_options:
+              columns: full
+              rows: 8

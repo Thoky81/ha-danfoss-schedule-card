@@ -507,7 +507,7 @@ test('timeline: boost is drawn from now and wins the target; home mode tagged', 
   assert.match(qa('.tg')[1].textContent, /22°\s*home/);
 });
 
-test('timeline: Tomorrow shows the next day without now line or targets; tap navigates', async () => {
+test('timeline: Tomorrow shows the next day, the target at the same time tomorrow (dashed line); tap navigates', async () => {
   const w = env('http://ha.local/dashboard-heating/overview');
   const days = ['0', '1', '2', '0', '1', '2', '0'].map((c) => c.repeat(48));
   const { q, qa, R } = mountTL(w, { rooms: ['a'], tap_navigation: '#room-{id}' }, { 'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'A', presets: P, days } } });
@@ -515,7 +515,9 @@ test('timeline: Tomorrow shows the next day without now line or targets; tap nav
   q('[data-day="1"]').click();
   assert.match(qa('.strip span')[0].title, new RegExp(P[+days[(di + 1) % 7][0]].name));
   assert.equal(qa('.now').length, 0);
-  assert.equal(q('.tg').textContent.trim(), '');
+  assert.equal(qa('.same').length, 1);
+  const n = new Date(), slot = Math.floor((n.getHours() * 60 + n.getMinutes()) / 30);
+  assert.equal(q('.tg').textContent.trim(), `${P[+days[(di + 1) % 7][slot]].temp}°`);
   let nav = 0; w.addEventListener('location-changed', () => nav++);
   q('.strip').click();
   assert.equal(w.location.hash, '#room-a');
