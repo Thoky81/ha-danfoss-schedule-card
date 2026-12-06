@@ -2,7 +2,7 @@
 
 A complete heating dashboard built around the schedule card: compact room tiles, a room pop-up with the full schedule card, today's plan of every room, a heat-demand chart and a maintenance view of all valves. Paste one YAML file, replace the entity ids, done.
 
-<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/heating-dashboard/overview.png" width="820" alt="Heating dashboard: status chips, attention banner, room tiles, boiler thermostat, timeline of all rooms and the heat-demand chart">
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/heating-dashboard/overview.png" width="820" alt="Heating dashboard: status chips, attention banner, room tiles, main thermostat, timeline of all rooms and the heat-demand chart">
 
 | Room pop-up (tap a tile) | Phone, dark theme |
 |---|---|
@@ -13,13 +13,13 @@ A complete heating dashboard built around the schedule card: compact room tiles,
 ## What is on it
 
 **Overview**
-- **Status chips**: outside temperature, boiler heating or idle, who is home, how many valves are open, valve problems.
+- **Status chips**: outside temperature, heating on or idle, who is home, how many valves are open, valve problems.
 - **Needs attention** banner, only while something is wrong (valve offline, low battery, clock, not programmed), with what to do about it.
 - **Room tiles** (one `button-card` template for all rooms): room temperature, target, the current preset (and *home* when home mode is on), one bar per valve showing how far it is open, a red frame when a valve is offline, and a short hint such as *warming up* or *2.5° short, valve fully open*.
 - **Room pop-ups**: a tap on a tile, or on a row of the timeline, opens a Bubble Card pop-up with the room's schedule card. This is where you edit the schedule.
-- **Boiler**: a thermostat card for your main thermostat or boiler (any `climate` entity).
+- **Main thermostat**: a thermostat card for the thermostat that switches your boiler or heat pump (any `climate` entity).
 - **Schedules**: the timeline card, today's or tomorrow's plan of every room.
-- **Heat demand**: how far the valves on each floor are open over the last 24 hours, when the boiler was heating, and the outside temperature.
+- **Heat demand**: how far the valves on each floor are open over the last 24 hours, when the main thermostat was calling for heat, and the outside temperature.
 
 **Maintenance**
 - Every `climate.danfoss_*` valve in one table, lowest battery first: battery, errors, open window, how far it is open, where the setpoint came from (schedule or by hand) and when the backend last programmed it.
@@ -44,7 +44,7 @@ The example expects the entity ids the backend and ZHA create, with valves named
 | `sensor.danfoss_living_room_1_pi_heating_demand` | how far that valve is open (ZHA; Zigbee2MQTT calls it `..._pi_heating_demand` too) |
 | `sensor.danfoss_living_room_1_battery` | its battery |
 | `sensor.living_room_temperature` | a room temperature sensor (optional; without one the valves' own reading is used) |
-| `climate.boiler` | your main thermostat or boiler |
+| `climate.main_thermostat` | your main thermostat (the one that switches the boiler or heat pump) |
 | `sensor.outdoor_temperature` | an outside temperature sensor |
 | `person.alex`, `person.sam` | the people for home mode (only in rooms that use it) |
 
@@ -58,7 +58,7 @@ The example expects the entity ids the backend and ZHA create, with valves named
    ```
    Restart Home Assistant.
 3. **Settings → Dashboards → Add dashboard → New dashboard from scratch**, open it, then **pencil → ⋮ → Raw configuration editor**, and paste [`dashboard.yaml`](dashboard.yaml).
-4. Replace the example entity ids with yours: search for `living_room`, `kitchen`, `office`, `hallway`, `bedroom`, `kids_room`, `climate.boiler`, `sensor.outdoor_temperature` and `person.`. Save.
+4. Replace the example entity ids with yours: search for `living_room`, `kitchen`, `office`, `hallway`, `bedroom`, `kids_room`, `climate.main_thermostat`, `sensor.outdoor_temperature` and `person.`. Save.
 
 The rooms keep their schedule ids (`schedule_id`) from the schedule card. If you already use the schedule card on another dashboard, use the same ids here and the schedules show up straight away.
 
@@ -93,6 +93,6 @@ For the heat-demand chart, add the valve's `_pi_heating_demand` sensor to its fl
 ## Tips
 
 - **One floor or three?** Each floor is a subtitle heading in the *Rooms* section, one helper in the package and one line in the chart. Add or remove all three together.
-- **No boiler thermostat?** Delete the *Boiler* section, the boiler chip and the *Boiler heating* series of the chart.
+- **No main thermostat?** Delete the *Main thermostat* section, the *Heating on / idle* chip and the *Heating on* series of the chart.
 - **Tiles on a phone** sit two per row (`columns: 6` of 12). Use `columns: 4` for three per row on a wide screen.
 - The screenshots on this page come from a test Home Assistant with made-up valves, rendered from this exact `dashboard.yaml`.

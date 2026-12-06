@@ -169,9 +169,9 @@ tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = sc
 It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs no setup and changes nothing.
 
 ## Heating dashboard example
-[`examples/heating-dashboard/`](examples/heating-dashboard/) is a complete heating dashboard to paste into the raw configuration editor: status chips, a *needs attention* banner, compact room tiles (one `button-card` template), a Bubble Card pop-up per room with its schedule card, the timeline card, a boiler thermostat, a heat-demand chart per floor and a maintenance view with every valve's battery and status. It needs button-card, Mushroom, Bubble Card and ApexCharts card. The [guide](examples/heating-dashboard/README.md) lists what to replace and how to add a room.
+[`examples/heating-dashboard/`](examples/heating-dashboard/) is a complete heating dashboard to paste into the raw configuration editor: status chips, a *needs attention* banner, compact room tiles (one `button-card` template), a Bubble Card pop-up per room with its schedule card, the timeline card, a main thermostat, a heat-demand chart per floor and a maintenance view with every valve's battery and status. It needs button-card, Mushroom, Bubble Card and ApexCharts card. The [guide](examples/heating-dashboard/README.md) lists what to replace and how to add a room.
 
-<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/heating-dashboard/overview.png" width="820" alt="Heating dashboard example: chips, attention banner, room tiles, boiler, timeline and heat-demand chart">
+<img src="https://raw.githubusercontent.com/Thoky81/ha-danfoss-schedule-card/main/images/heating-dashboard/overview.png" width="820" alt="Heating dashboard example: chips, attention banner, room tiles, main thermostat, timeline and heat-demand chart">
 
 ## Extras
 

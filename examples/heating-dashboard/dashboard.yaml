@@ -135,15 +135,15 @@ views:
                   action: more-info
                   entity: sensor.outdoor_temperature
               - type: template
-                icon: "{{ 'mdi:fire' if state_attr('climate.boiler', 'hvac_action') == 'heating' else 'mdi:fire-off' }}"
-                icon_color: "{{ 'deep-orange' if state_attr('climate.boiler', 'hvac_action') == 'heating' else 'grey' }}"
+                icon: "{{ 'mdi:fire' if state_attr('climate.main_thermostat', 'hvac_action') == 'heating' else 'mdi:fire-off' }}"
+                icon_color: "{{ 'deep-orange' if state_attr('climate.main_thermostat', 'hvac_action') == 'heating' else 'grey' }}"
                 content: >-
-                  {% set c = 'climate.boiler' %}{% if states(c) in ['unavailable', 'unknown'] %}Boiler offline{% else
-                  %}{{ 'Boiler heating' if state_attr(c, 'hvac_action') == 'heating' else 'Boiler idle' }} · {{
+                  {% set c = 'climate.main_thermostat' %}{% if states(c) in ['unavailable', 'unknown'] %}Thermostat offline{% else
+                  %}{{ 'Heating on' if state_attr(c, 'hvac_action') == 'heating' else 'Heating idle' }} · {{
                   state_attr(c, 'current_temperature') }} → {{ state_attr(c, 'temperature') }}°{% endif %}
                 tap_action:
                   action: more-info
-                  entity: climate.boiler
+                  entity: climate.main_thermostat
               - type: template
                 icon: "{{ 'mdi:home-account' if states.person | selectattr('state', 'eq', 'home') | list else 'mdi:home-export-outline' }}"
                 icon_color: "{{ 'green' if states.person | selectattr('state', 'eq', 'home') | list else 'grey' }}"
@@ -286,14 +286,14 @@ views:
               columns: 6
               rows: auto
 
-      # Main thermostat / boiler (any climate entity)
+      # Main thermostat: the one that switches the boiler or heat pump (any climate entity)
       - type: grid
         cards:
           - type: heading
-            heading: Boiler
-            icon: mdi:water-boiler
+            heading: Main thermostat
+            icon: mdi:thermostat
           - type: thermostat
-            entity: climate.boiler
+            entity: climate.main_thermostat
             grid_options:
               columns: full
               rows: 5
@@ -332,7 +332,7 @@ views:
                 temperature_sensor: sensor.kids_room_temperature
 
       # How far the valves are open per floor (helpers from heating_dashboard_package.yaml),
-      # when the boiler was heating, and the outside temperature
+      # when the main thermostat was calling for heat, and the outside temperature
       - type: grid
         column_span: 3
         cards:
@@ -379,9 +379,9 @@ views:
                   title:
                     text: °C outside
             series:
-              - entity: climate.boiler
+              - entity: climate.main_thermostat
                 attribute: hvac_action
-                name: Boiler heating
+                name: Heating on
                 yaxis_id: demand
                 type: area
                 curve: stepline
