@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.20.4';
+  const VERSION = '1.21.0';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -916,6 +916,7 @@
    *   - living_room                    # schedule_id, or {schedule_id, name, temperature_sensor}
    *   - {schedule_id: kids_room, name: Kids room, temperature_sensor: sensor.kids_room_temperature}
    * tap_navigation: "#room-{id}"       # optional, a tap on a row navigates here ({id} = schedule_id)
+   * tap_action: {action: ..., ...}     # optional, any HA action instead ({id} in its texts = schedule_id)
    */
   class DanfossScheduleTimelineCard extends HTMLElement {
     static getStubConfig() { return {}; }
@@ -982,8 +983,8 @@
         if (today && b) { tgt = +b.temp; tag = 'boost'; }
         else if (today && ps.active) { tgt = ps.temp != null ? +ps.temp : +(presets.find((p) => p.name === ps.preset)?.temp ?? tgt); tag = 'home'; }
         const rt = r.sensor ? reading(st[r.sensor]?.state) : NaN;
-        return `<div class="nm${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${rt != null && !isNaN(rt) ? `<small>${rt.toFixed(1)}°</small>` : ''}</div>
-          <div class="strip${this._cfg.tap_navigation ? ' tap' : ''}" data-id="${esc(r.id)}">${segs}<i class="${today ? 'now' : 'same'}" style="left:${(np.min / 1440) * 100}%"></i></div>
+        return `<div class="nm${this._cfg.tap_navigation || this._cfg.tap_action ? ' tap' : ''}" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${rt != null && !isNaN(rt) ? `<small>${rt.toFixed(1)}°</small>` : ''}</div>
+          <div class="strip${this._cfg.tap_navigation || this._cfg.tap_action ? ' tap' : ''}" data-id="${esc(r.id)}">${segs}<i class="${today ? 'now' : 'same'}" style="left:${(np.min / 1440) * 100}%"></i></div>
           <div class="tg"${today ? '' : ` title="${esc(`Target tomorrow at ${fmt(np.min)}`)}"`}>${isNaN(tgt) ? '' : `${tgt % 1 ? tgt.toFixed(1) : tgt}°`}${tag ? `<small class="${tag}">${tag}</small>` : ''}</div>`;
       }).join('');
       this.shadowRoot.querySelector('.wrap').innerHTML = `
@@ -996,8 +997,17 @@
     _onClick(ev) {
       const d = ev.target.closest('[data-day]');
       if (d) { this._day = +d.dataset.day; this._sig = null; return this._render(); }
-      const row = ev.target.closest('[data-id]'), nav = this._cfg.tap_navigation;
-      if (!row || !nav) return;
+      const row = ev.target.closest('[data-id]'), nav = this._cfg.tap_navigation, act = this._cfg.tap_action;
+      if (!row || !(nav || act)) return;
+      if (act) {
+        // any HA action (e.g. a browser_mod pop-up); {id} in its texts becomes the room's schedule_id
+        const id = row.dataset.id;
+        const fill = (v) => typeof v === 'string' ? v.split('{id}').join(id)
+          : Array.isArray(v) ? v.map(fill)
+          : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, fill(x)])) : v;
+        this.dispatchEvent(new CustomEvent('hass-action', { bubbles: true, composed: true, detail: { config: { tap_action: fill(act) }, action: 'tap' } }));
+        return;
+      }
       history.pushState(null, '', nav.replace('{id}', row.dataset.id));
       window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
     }

@@ -163,7 +163,18 @@ rooms:                           # optional, default: every schedule the backend
   - schedule_id: kids_room       # … or with a name and a room temperature sensor
     name: Kids room
     temperature_sensor: sensor.kids_room_temperature
-tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = schedule_id), e.g. to a pop-up
+tap_navigation: "#room-{id}"     # optional: a tap on a row goes here ({id} = schedule_id), e.g. to a Bubble Card pop-up
+```
+
+Instead of `tap_navigation` a row can run any Home Assistant action with `tap_action`; `{id}` in its texts becomes the room's `schedule_id`. For example, to open a [browser_mod](https://github.com/thomasloven/hass-browser_mod) popup card with `popup_card_id: heating-<schedule_id>`:
+
+```yaml
+tap_action:
+  action: fire-dom-event
+  browser_mod:
+    service: browser_mod.popup
+    data:
+      popup_card_id: heating-{id}
 ```
 
 It only reads the backend's `pyscript.climate_schedule_*` entities, so it needs no setup and changes nothing.

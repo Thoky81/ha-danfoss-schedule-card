@@ -76,6 +76,7 @@ A room appears in three places, all in `dashboard.yaml`:
        temp_sensor: sensor.bathroom_temperature
        climates: [climate.danfoss_bathroom]
        # presence: [person.alex, person.sam]   # only if the room uses home mode
+       # color: teal                           # optional: tints the tile (any CSS colour)
      triggers_update: [sensor.bathroom_temperature, climate.danfoss_bathroom, sensor.danfoss_bathroom_pi_heating_demand, sensor.time]
      tap_action:
        action: navigate

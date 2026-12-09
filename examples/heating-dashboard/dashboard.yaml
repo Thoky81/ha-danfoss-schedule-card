@@ -19,6 +19,9 @@ button_card_templates:
         # red frame when a valve of the room is offline
         - border: >-
             [[[ const off = (variables.climates || []).some(id => !states[id] || states[id].state === 'unavailable'); return off ? '2px solid color-mix(in srgb, var(--error-color) 50%, transparent)' : '2px solid transparent'; ]]]
+        # optional room colour (variables.color, any CSS colour such as orange or '#4caf50'): a soft tint
+        - background: >-
+            [[[ const bg = 'var(--ha-card-background, var(--card-background-color))'; return variables.color ? `color-mix(in srgb, ${variables.color} 15%, ${bg})` : bg; ]]]
       grid:
         - grid-template-areas: '"tile"'
         - grid-template-columns: 1fr
@@ -202,6 +205,7 @@ views:
             variables:
               title: Living room
               temp_sensor: sensor.living_room_temperature
+              # color: orange   # optional: tints the tile in the room's colour
               climates: [climate.danfoss_living_room_1, climate.danfoss_living_room_2]
               presence: [person.alex, person.sam]
             triggers_update: [sensor.living_room_temperature, climate.danfoss_living_room_1, climate.danfoss_living_room_2, sensor.danfoss_living_room_1_pi_heating_demand, sensor.danfoss_living_room_2_pi_heating_demand, sensor.time]

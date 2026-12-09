@@ -524,6 +524,19 @@ test('timeline: Tomorrow shows the next day, the target at the same time tomorro
   assert.equal(nav, 1);
 });
 
+test('timeline: tap_action fires a hass-action with {id} filled in', () => {
+  const w = env();
+  const act = { action: 'fire-dom-event', browser_mod: { service: 'browser_mod.popup', data: { popup_card_id: 'heating-{id}', title: 'Room {id}' } } };
+  const { q, R } = mountTL(w, { rooms: ['a'], tap_action: act }, { 'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'A', presets: P, days: Array(7).fill('1'.repeat(48)) } } });
+  let got = null; w.document.addEventListener('hass-action', (e) => { got = e.detail; });
+  assert.ok(q('.strip').classList.contains('tap'));
+  q('.nm').click();
+  assert.equal(got.action, 'tap');
+  assert.equal(got.config.tap_action.browser_mod.data.popup_card_id, 'heating-a');
+  assert.equal(got.config.tap_action.browser_mod.data.title, 'Room a');
+  assert.equal(act.browser_mod.data.popup_card_id, 'heating-{id}');
+});
+
 test('timeline: missing backend entity says so instead of crashing', () => {
   const w = env();
   const { q } = mountTL(w, { rooms: ['nope'] }, {});
