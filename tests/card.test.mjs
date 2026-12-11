@@ -507,6 +507,24 @@ test('timeline: boost is drawn from now and wins the target; home mode tagged', 
   assert.match(qa('.tg')[1].textContent, /22°\s*home/);
 });
 
+test('timeline: Tomorrow shows a boost that runs past midnight, not one that ends today', () => {
+  const w = env();
+  const late = new Date(); late.setHours(23, 59, 0, 0); // ends today
+  const st = {
+    'pyscript.climate_schedule_a': { last_updated: '1', attributes: { title: 'A', presets: P, days: Array(7).fill('1'.repeat(48)), boost: { temp: 26, kind: 'hold', until: new Date(Date.now() + 365 * 864e5).toISOString() } } },
+    'pyscript.climate_schedule_b': { last_updated: '1', attributes: { title: 'B', presets: P, days: Array(7).fill('1'.repeat(48)), boost: { temp: 25, kind: 'timed', until: late.toISOString() } } },
+  };
+  const { q, qa } = mountTL(w, { rooms: ['a', 'b'] }, st);
+  q('[data-day="1"]').click();
+  const hold = qa('.strip')[0].querySelector('.boost');
+  assert.ok(hold, 'hold boost drawn tomorrow');
+  assert.match(hold.getAttribute('style'), /left:0%;width:100%/);
+  assert.match(hold.title, /until cancelled/);
+  assert.match(qa('.tg')[0].textContent, /26°\s*boost/);
+  assert.equal(qa('.strip')[1].querySelectorAll('.boost').length, 0);
+  assert.doesNotMatch(qa('.tg')[1].textContent, /boost/);
+});
+
 test('timeline: Tomorrow shows the next day, the target at the same time tomorrow (dashed line); tap navigates', async () => {
   const w = env('http://ha.local/dashboard-heating/overview');
   const days = ['0', '1', '2', '0', '1', '2', '0'].map((c) => c.repeat(48));

@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.22.0';
+  const VERSION = '1.22.1';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -972,15 +972,16 @@
             start = k;
           }
         }
-        // boost: hatched from now to its end, today only
+        // boost: hatched from now (tomorrow: from midnight) to its end, on each day it covers
         const b = A.boost;
-        if (today && b && b.until) {
-          const end = new Date(b.until), endMin = end.toDateString() === new Date().toDateString() ? end.getHours() * 60 + end.getMinutes() : 1440;
-          if (endMin > np.min) segs += `<span class="boost" style="left:${(np.min / 1440) * 100}%;width:${((endMin - np.min) / 1440) * 100}%" title="${esc(`Boost ${b.temp}° until ${b.kind === 'hold' ? 'cancelled' : untilTxt(end)}`)}"></span>`;
-        }
+        const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() + this._day);
+        const bEnd = b && b.until ? new Date(b.until) : null;
+        const endMin = bEnd ? Math.min(1440, Math.round((bEnd - d0) / 60000)) : 0; // boost end in minutes of the shown day
+        const fromMin = today ? np.min : 0;
+        if (bEnd && endMin > fromMin) segs += `<span class="boost" style="left:${(fromMin / 1440) * 100}%;width:${((endMin - fromMin) / 1440) * 100}%" title="${esc(`Boost ${b.temp}° until ${b.kind === 'hold' ? 'cancelled' : untilTxt(bEnd)}`)}"></span>`;
         const ps = A.presence_state || {}, cur = presets[+s[Math.floor(np.min / SLOT_MIN)]];
         let tgt = cur ? +cur.temp : NaN, tag = '';
-        if (today && b) { tgt = +b.temp; tag = 'boost'; }
+        if (b && (today || (bEnd && endMin > np.min))) { tgt = +b.temp; tag = 'boost'; }
         else if (today && ps.active) { tgt = ps.temp != null ? +ps.temp : +(presets.find((p) => p.name === ps.preset)?.temp ?? tgt); tag = 'home'; }
         const rt = r.sensor ? reading(st[r.sensor]?.state) : NaN;
         return `<div class="nm${this._cfg.tap_navigation || this._cfg.tap_action ? ' tap' : ''}" data-id="${esc(r.id)}"><span>${esc(r.name)}</span>${rt != null && !isNaN(rt) ? `<small>${rt.toFixed(1)}°</small>` : ''}</div>

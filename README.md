@@ -189,7 +189,7 @@ Preset names, temperatures and colors are edited in the **card editor** (dashboa
 New presets are added at the end. Only the last preset can be removed, and only when no block uses it (paint it over first), because removing one would shift the others.
 
 ## Timeline card
-A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end. On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan; the right column then shows each room's target at the same time tomorrow, marked by a dashed line. Hover a block for its times and preset.
+A second card in the same file shows **today's schedule of every room**, one strip per room in the preset colours, with a line at *now*. A running Boost is drawn hatched from now to its end, and on **Tomorrow** too when it runs past midnight (e.g. *until cancelled*). On the right is each room's current target (tagged *boost* or *home* when one of those is active), and under the room name its temperature, if a sensor is set. **Tomorrow** switches to the next day's plan; the right column then shows each room's target at the same time tomorrow, marked by a dashed line. Hover a block for its times and preset.
 
 ```yaml
 type: custom:danfoss-schedule-timeline-card
