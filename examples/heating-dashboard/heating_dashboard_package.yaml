@@ -1,9 +1,12 @@
-# Helpers for the "Heat demand" chart of the heating dashboard example: the average of how far the
-# valves on each floor are open. Put this file in /config/packages/ (configuration.yaml needs
+# Helpers for the heating dashboard example:
+# - the "Heat demand" chart: the average of how far the valves on each floor are open
+#   (or create the same as UI helpers: Settings > Devices & services > Helpers > Create helper >
+#   Combine the state of several sensors, type: arithmetic mean)
+# - the "Boost · all rooms" buttons: two scripts at the end of this file
+# Put this file in /config/packages/ (configuration.yaml needs
 #   homeassistant:
 #     packages: !include_dir_named packages
-# ) and restart. Or create the same as UI helpers: Settings > Devices & services > Helpers >
-# Create helper > Combine the state of several sensors (type: arithmetic mean).
+# ) and restart.
 sensor:
   - platform: min_max
     name: Heating demand ground floor
@@ -25,3 +28,59 @@ sensor:
       - sensor.danfoss_bedroom_pi_heating_demand
       - sensor.danfoss_kids_room_1_pi_heating_demand
       - sensor.danfoss_kids_room_2_pi_heating_demand
+
+# Boost every room at once, for the "Boost · all rooms" buttons on the dashboard. Each room gets
+# its own "Warm" preset (or its highest preset if it has no Warm) for the given minutes
+# (0 = until that room's next block change), then goes back to its schedule.
+script:
+  heating_boost_all:
+    alias: Heating – boost all rooms
+    icon: mdi:fire-circle
+    mode: single
+    max_exceeded: silent
+    fields:
+      minutes:
+        name: Minutes
+        description: How long, 0 = until the next block change of each room
+        default: 60
+        selector:
+          number:
+            min: 0
+            max: 720
+            step: 15
+            unit_of_measurement: min
+    sequence:
+      - repeat:
+          for_each: >-
+            {{ states.pyscript | selectattr('entity_id', 'search', '^pyscript\.climate_schedule_')
+               | map(attribute='entity_id') | list }}
+          sequence:
+            - variables:
+                presets: "{{ state_attr(repeat.item, 'presets') or [] }}"
+                warm: >-
+                  {% set w = presets | selectattr('name', 'eq', 'Warm') | map(attribute='temp') | list %}
+                  {{ w | first if w else (presets | map(attribute='temp') | max if presets else 25) }}
+            - action: pyscript.climate_schedule_boost
+              # one room failing (e.g. "until the next change" with no change left today) must not stop the rest
+              continue_on_error: true
+              data:
+                schedule_id: "{{ repeat.item | replace('pyscript.climate_schedule_', '') }}"
+                temperature: "{{ warm }}"
+                minutes: "{{ minutes | int(60) }}"
+
+  heating_boost_all_cancel:
+    alias: Heating – cancel all boosts
+    icon: mdi:fire-off
+    mode: single
+    max_exceeded: silent
+    sequence:
+      - repeat:
+          for_each: >-
+            {{ states.pyscript | selectattr('entity_id', 'search', '^pyscript\.climate_schedule_')
+               | selectattr('attributes.boost', 'defined') | selectattr('attributes.boost')
+               | map(attribute='entity_id') | list }}
+          sequence:
+            - action: pyscript.climate_schedule_boost_cancel
+              continue_on_error: true
+              data:
+                schedule_id: "{{ repeat.item | replace('pyscript.climate_schedule_', '') }}"

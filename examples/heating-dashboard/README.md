@@ -18,6 +18,7 @@ A complete heating dashboard built around the schedule card: compact room tiles,
 - **Room tiles** (one `button-card` template for all rooms): room temperature, target, the current preset (and *home* when home mode is on), one bar per valve showing how far it is open, a red frame when a valve is offline, and a short hint such as *warming up* or *2.5° short, valve fully open*.
 - **Room pop-ups**: a tap on a tile, or on a row of the timeline, opens a Bubble Card pop-up with the room's schedule card. This is where you edit the schedule.
 - **Main thermostat**: a thermostat card for the thermostat that switches your boiler or heat pump (any `climate` entity).
+- **Boost · all rooms**: boost every room to its own *Warm* preset for 30 min, 1 h, 2 h or until each room's next block change, or cancel all boosts. The card shows how long is left, when the rooms go back to their schedule and each boosted room with its temperature. It uses the two scripts in [`heating_dashboard_package.yaml`](heating_dashboard_package.yaml).
 - **Schedules**: the timeline card, today's or tomorrow's plan of every room.
 - **Heat demand**: how far the valves on each floor are open over the last 24 hours, when the main thermostat was calling for heat, and the outside temperature.
 
@@ -32,7 +33,7 @@ A complete heating dashboard built around the schedule card: compact room tiles,
 | Backend and cards | the [pyscript backend](../../README.md#1-install-the-backend-pyscript) and this card (`danfoss-schedule-card` + `danfoss-schedule-timeline-card`) |
 | Dashboard cards (HACS / Marketplace) | [button-card](https://github.com/custom-cards/button-card), [Mushroom](https://github.com/piitaya/lovelace-mushroom), [Bubble Card](https://github.com/Clooos/Bubble-Card), [ApexCharts card](https://github.com/RomRider/apexcharts-card) |
 | Problem sensor | [`extras/danfoss_alerts.yaml`](../../extras/danfoss_alerts.yaml) (`sensor.danfoss_problems`, for the chip and the banner) |
-| Heat-demand helpers | [`heating_dashboard_package.yaml`](heating_dashboard_package.yaml) (one average per floor, for the chart) |
+| Heat-demand helpers and boost scripts | [`heating_dashboard_package.yaml`](heating_dashboard_package.yaml) (one average per floor for the chart, and the *boost all rooms* / *cancel all boosts* scripts) |
 | Time sensor | the *Time & Date* integration with the **Time** sensor (`sensor.time`), so the tiles refresh every minute |
 
 The example expects the entity ids the backend and ZHA create, with valves named `danfoss_*`:

@@ -302,6 +302,135 @@ views:
               columns: full
               rows: 5
 
+          # Boost all rooms: each room to its own Warm preset for a while, then back to its schedule.
+          # Needs the two scripts from heating_dashboard_package.yaml.
+          - type: vertical-stack
+            grid_options:
+              columns: 12
+              rows: auto
+            cards:
+              - type: custom:button-card
+                show_name: false
+                show_icon: false
+                show_state: false
+                tap_action:
+                  action: none
+                # every schedule of the dashboard, so the card redraws when a boost starts or ends
+                triggers_update:
+                  - pyscript.climate_schedule_living_room
+                  - pyscript.climate_schedule_kitchen
+                  - pyscript.climate_schedule_office
+                  - pyscript.climate_schedule_hallway
+                  - pyscript.climate_schedule_bedroom
+                  - pyscript.climate_schedule_kids_room
+                  - sensor.time
+                styles:
+                  card: [{padding: 16px 16px 14px}, {border-radius: 12px 12px 0 0}, {margin-bottom: 0}]
+                  grid: [{grid-template-areas: '"c"'}, {grid-template-columns: 1fr}]
+                  custom_fields:
+                    c: [{width: 100%}]
+                custom_fields:
+                  c: |
+                    [[[
+                      const rooms = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id]);
+                      const on = rooms.filter(s => s.attributes.boost);
+                      const two = n => String(n).padStart(2, '0');
+                      const accent = on.length ? 'var(--error-color)' : 'var(--secondary-text-color)';
+                      let body;
+                      if (on.length) {
+                        const last = new Date(Math.max(...on.map(s => new Date(s.attributes.boost.until))));
+                        const left = Math.max(0, Math.round((last - Date.now()) / 60000));
+                        const leftTxt = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
+                        const names = on.map(s => `${s.attributes.title} ${Number(s.attributes.boost.temp)}°`).join(' · ');
+                        body = `<div style="display:flex;align-items:flex-end;gap:12px;margin-top:12px">
+                            <div><div style="font-size:11px;color:var(--secondary-text-color)">left</div>
+                              <div style="font-size:22px;font-weight:500;line-height:1.1">${leftTxt}</div></div>
+                            <div style="margin-left:auto;text-align:right"><div style="font-size:11px;color:var(--secondary-text-color)">back to schedule</div>
+                              <div style="font-size:15px;font-weight:500">${two(last.getHours())}:${two(last.getMinutes())}</div></div></div>
+                          <div style="margin-top:8px;font-size:12px;color:var(--secondary-text-color);line-height:1.5">${names}</div>`;
+                      } else {
+                        body = `<div style="margin-top:12px;font-size:14px">All rooms follow their schedule.</div>
+                          <div style="margin-top:6px;font-size:12px;color:var(--secondary-text-color)">Boost sets every room to its Warm preset, then returns it to the schedule.</div>`;
+                      }
+                      return `<div style="display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--divider-color)">
+                          <ha-icon icon="mdi:fire-circle" style="--mdc-icon-size:18px;color:${on.length ? 'var(--error-color)' : '#ff8a3d'}"></ha-icon>
+                          <span style="font-size:15px;font-weight:500">Boost · all rooms</span>
+                          <span style="margin-left:auto;font-size:12px;font-weight:500;padding:3px 9px;border-radius:6px;white-space:nowrap;color:${accent};background:color-mix(in srgb, ${accent} 15%, transparent)">${on.length ? `on · ${on.length} of ${rooms.length}` : 'off'}</span>
+                        </div>${body}`;
+                    ]]]
+              - type: grid
+                columns: 5
+                square: false
+                cards:
+                  - type: custom:button-card
+                    name: "30"
+                    label: min
+                    show_icon: false
+                    show_state: false
+                    show_label: true
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all
+                      data:
+                        minutes: 30
+                    styles: &boost_btn
+                      card: [{border-radius: 8px}, {padding: 8px 2px}, {margin: 0}]
+                      grid: [{grid-template-areas: '"n" "l"'}, {grid-template-columns: 1fr}, {grid-template-rows: auto auto}]
+                      name: [{font-size: 18px}, {font-weight: 500}]
+                      label: [{font-size: 11px}, {color: var(--secondary-text-color)}]
+                  - type: custom:button-card
+                    name: "1"
+                    label: hour
+                    show_icon: false
+                    show_state: false
+                    show_label: true
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all
+                      data:
+                        minutes: 60
+                    styles: *boost_btn
+                  - type: custom:button-card
+                    name: "2"
+                    label: hours
+                    show_icon: false
+                    show_state: false
+                    show_label: true
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all
+                      data:
+                        minutes: 120
+                    styles: *boost_btn
+                  - type: custom:button-card
+                    name: "next"
+                    label: change
+                    show_icon: false
+                    show_state: false
+                    show_label: true
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all
+                      data:
+                        minutes: 0
+                    styles: *boost_btn
+                  - type: custom:button-card
+                    icon: mdi:close
+                    label: cancel
+                    show_name: false
+                    show_state: false
+                    show_label: true
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all_cancel
+                      confirmation:
+                        text: Cancel the boost in every room? The valves go back to their schedule right away.
+                    styles:
+                      card: [{border-radius: 8px}, {padding: 8px 2px}, {margin: 0}]
+                      grid: [{grid-template-areas: '"i" "l"'}, {grid-template-columns: 1fr}, {grid-template-rows: auto auto}]
+                      icon: [{width: 21px}, {height: 21px}, {color: var(--error-color)}]
+                      label: [{font-size: 11px}, {color: var(--secondary-text-color)}]
+
       # Today's schedule of every room; a tap on a row opens the room's pop-up
       - type: grid
         column_span: 3
