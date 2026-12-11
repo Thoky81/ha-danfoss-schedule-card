@@ -368,15 +368,52 @@ views:
                     show_icon: false
                     show_state: false
                     show_label: true
+                    variables:
+                      minutes: 30
                     tap_action:
                       action: perform-action
                       perform_action: script.heating_boost_all
                       data:
                         minutes: 30
+                    # redraw when a boost starts or ends; lights up the button of the running boost
+                    triggers_update: &boost_rooms
+                      - pyscript.climate_schedule_living_room
+                      - pyscript.climate_schedule_kitchen
+                      - pyscript.climate_schedule_office
+                      - pyscript.climate_schedule_hallway
+                      - pyscript.climate_schedule_bedroom
+                      - pyscript.climate_schedule_kids_room
                     styles: &boost_btn
-                      card: [{border-radius: 8px}, {padding: 8px 2px}, {margin: 0}]
+                      card:
+                        - border-radius: 8px
+                        - padding: 8px 2px
+                        - margin: 0
+                        - border: |
+                            [[[
+                            const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
+                            const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
+                            return sel ? '1px solid var(--error-color)' : '1px solid transparent';
+                            ]]]
+                        - background: |
+                            [[[
+                            const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
+                            const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
+                            return sel ? 'color-mix(in srgb, var(--error-color) 15%, var(--ha-card-background, var(--card-background-color)))'
+                              : 'var(--ha-card-background, var(--card-background-color))';
+                            ]]]
                       grid: [{grid-template-areas: '"n" "l"'}, {grid-template-columns: 1fr}, {grid-template-rows: auto auto}]
-                      name: [{font-size: 18px}, {font-weight: 500}]
+                      name:
+                        - font-size: 18px
+                        - font-weight: 500
+                        - color: |
+                            [[[
+                            const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
+                            const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
+                            return sel ? 'var(--error-color)' : 'var(--primary-text-color)';
+                            ]]]
                       label: [{font-size: 11px}, {color: var(--secondary-text-color)}]
                   - type: custom:button-card
                     name: "1"
@@ -384,11 +421,14 @@ views:
                     show_icon: false
                     show_state: false
                     show_label: true
+                    variables:
+                      minutes: 60
                     tap_action:
                       action: perform-action
                       perform_action: script.heating_boost_all
                       data:
                         minutes: 60
+                    triggers_update: *boost_rooms
                     styles: *boost_btn
                   - type: custom:button-card
                     name: "2"
@@ -396,11 +436,14 @@ views:
                     show_icon: false
                     show_state: false
                     show_label: true
+                    variables:
+                      minutes: 120
                     tap_action:
                       action: perform-action
                       perform_action: script.heating_boost_all
                       data:
                         minutes: 120
+                    triggers_update: *boost_rooms
                     styles: *boost_btn
                   - type: custom:button-card
                     name: "next"
@@ -408,11 +451,14 @@ views:
                     show_icon: false
                     show_state: false
                     show_label: true
+                    variables:
+                      minutes: 0
                     tap_action:
                       action: perform-action
                       perform_action: script.heating_boost_all
                       data:
                         minutes: 0
+                    triggers_update: *boost_rooms
                     styles: *boost_btn
                   - type: custom:button-card
                     icon: mdi:close
@@ -425,8 +471,14 @@ views:
                       perform_action: script.heating_boost_all_cancel
                       confirmation:
                         text: Cancel the boost in every room? The valves go back to their schedule right away.
+                    triggers_update: *boost_rooms
                     styles:
-                      card: [{border-radius: 8px}, {padding: 8px 2px}, {margin: 0}]
+                      card:
+                        - border-radius: 8px
+                        - padding: 8px 2px
+                        - margin: 0
+                        - opacity: >-
+                            [[[ return Object.keys(states).some(id => id.startsWith('pyscript.climate_schedule_') && states[id].attributes.boost) ? 1 : 0.4 ]]]
                       grid: [{grid-template-areas: '"i" "l"'}, {grid-template-columns: 1fr}, {grid-template-rows: auto auto}]
                       icon: [{width: 21px}, {height: 21px}, {color: var(--error-color)}]
                       label: [{font-size: 11px}, {color: var(--secondary-text-color)}]
