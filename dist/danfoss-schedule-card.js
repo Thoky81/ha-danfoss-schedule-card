@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.21.0';
+  const VERSION = '1.22.0';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -46,7 +46,7 @@
     const m = String((e && e.message) || e);
     return /climate_schedule_\w+ not found/i.test(m) ? 'Backend not loaded – copy climate_schedule.py to /config/pyscript/ and reload pyscript (check the HA log for pyscript errors)' : m;
   };
-  const BOOST_MINUTES = [30, 60, 120, 180, 0]; // 0 = until the next block change
+  const BOOST_MINUTES = [30, 60, 120, 180, 0, -1]; // 0 = until the next block change, -1 = until cancelled
   const GH = 110; // graph plot height, px
   const BATTERY_LOW = 15; // %, default for battery_low: the valve chip's battery turns red below this
   const G_LO = 5, G_HI = 35; // fixed scale = the Ally's setpoint range, same on every card
@@ -55,7 +55,7 @@
   /* a room temperature outside this range is a sensor glitch (e.g. 327.67 / 655.35 from an invalid
      reading): dropped, so the line continues instead of spiking. unavailable/unknown stay gaps. */
   const reading = (state) => { const v = parseFloat(state); return isNaN(v) ? NaN : v < -30 || v > 60 ? null : v; };
-  const durTxt = (m) => (!m ? 'Until next change' : m < 60 ? `${m} min` : `${m / 60} h`);
+  const durTxt = (m) => (m < 0 ? 'Until cancelled' : !m ? 'Until next change' : m < 60 ? `${m} min` : `${m / 60} h`);
   const untilTxt = (iso) => { // backend times are local wall-clock strings (no zone); also takes a Date
     const d = iso instanceof Date ? iso : new Date(iso), t = fmt(d.getHours() * 60 + d.getMinutes());
     return d.toDateString() === new Date().toDateString() ? t : `${DAYS[(d.getDay() + 6) % 7]} ${t}`;
@@ -525,7 +525,7 @@
       const pst = ent?.attributes.presence_state, homeToday = !!ent?.attributes.home_today;
       const pPre = pst?.active && data.presets.find((p) => p.name === pst.preset);
       const nowHtml = boost
-        ? `<b style="color:#ff453a">${(+boost.temp).toFixed(1)}°</b><div class="s">Boost until ${boost.kind === 'next' ? 'next change, ' : ''}${untilTxt(boost.until)}</div>`
+        ? `<b style="color:#ff453a">${(+boost.temp).toFixed(1)}°</b><div class="s">Boost until ${boost.kind === 'hold' ? 'cancelled' : (boost.kind === 'next' ? 'next change, ' : '') + untilTxt(boost.until)}</div>`
         : pst?.active
         ? `<b style="color:${pPre?.color || 'var(--txt)'}">${(+pst.temp).toFixed(1)}°</b><div class="s">${esc(pst.preset || '')} · home</div>`
         : `<b style="color:${data.presets[cur.p].color}">${(+cur.t).toFixed(1)}°</b><div class="s">${esc(data.presets[cur.p].name)}${cur.until ? ' until ' + cur.until : ''}</div>`;
@@ -976,7 +976,7 @@
         const b = A.boost;
         if (today && b && b.until) {
           const end = new Date(b.until), endMin = end.toDateString() === new Date().toDateString() ? end.getHours() * 60 + end.getMinutes() : 1440;
-          if (endMin > np.min) segs += `<span class="boost" style="left:${(np.min / 1440) * 100}%;width:${((endMin - np.min) / 1440) * 100}%" title="${esc(`Boost ${b.temp}° until ${untilTxt(end)}`)}"></span>`;
+          if (endMin > np.min) segs += `<span class="boost" style="left:${(np.min / 1440) * 100}%;width:${((endMin - np.min) / 1440) * 100}%" title="${esc(`Boost ${b.temp}° until ${b.kind === 'hold' ? 'cancelled' : untilTxt(end)}`)}"></span>`;
         }
         const ps = A.presence_state || {}, cur = presets[+s[Math.floor(np.min / SLOT_MIN)]];
         let tgt = cur ? +cur.temp : NaN, tag = '';

@@ -40,7 +40,8 @@ Danfoss Ally (eTRV0100 / 014G2461) via ZHA and/or Zigbee2MQTT.
   blocks of the chosen presets (e.g. Away) are raised to another preset
   (e.g. Comfort) - only ever raised, a boost has priority.
 - boost: all valves of a schedule get a temporary setpoint for N minutes
-  (or until the next block change), then go back to the schedule.
+  (or until the next block change, or until it is cancelled), then go back
+  to the schedule.
 
 pyscript config (configuration.yaml):
   pyscript:
@@ -803,7 +804,7 @@ def boost_timer(sid, token):
         if now >= end:
             break
         nxt = next_change(s, now) if s.get("mode") != "ha" else None
-        if b["kind"] == "timed" and nxt is not None and nxt < end:
+        if b["kind"] in ("timed", "hold") and nxt is not None and nxt < end:
             # the valve drops a manual setpoint at its next block change: put the boost back right after it
             task.sleep((nxt - now).total_seconds() + 60)
             b = SCHEDULES.get(sid, {}).get("boost")
@@ -813,7 +814,7 @@ def boost_timer(sid, token):
         else:
             task.sleep(max(1, (end - now).total_seconds()))
     # "until next change": the valve (or the HA tick) already moved on, only HA mode needs a push
-    end_boost(sid, restore=b["kind"] == "timed" or SCHEDULES[sid].get("mode") == "ha")
+    end_boost(sid, restore=b["kind"] in ("timed", "hold") or SCHEDULES[sid].get("mode") == "ha")
 
 
 @time_trigger("cron(0,30 * * * *)")
@@ -1233,11 +1234,11 @@ fields:
         max: 30
         step: 0.5
   minutes:
-    description: "Duration in minutes, 0 = until the next block change"
+    description: "Duration in minutes, 0 = until the next block change, -1 = until cancelled"
     example: 60
     selector:
       number:
-        min: 0
+        min: -1
         max: 720
 """
     sid = slug(schedule_id)
@@ -1248,6 +1249,10 @@ fields:
     now = datetime.now()
     if int(minutes or 0) > 0:
         kind, end = "timed", now + timedelta(minutes=int(minutes))
+    elif int(minutes or 0) < 0:
+        # until cancelled: re-applied after every block change, like a timed boost; the far end
+        # only keeps the timer simple (the card shows "until cancelled", not this date)
+        kind, end = "hold", now + timedelta(days=365)
     else:
         kind, end = "next", next_change(s, now)
         if end is None:

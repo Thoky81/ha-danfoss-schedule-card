@@ -340,13 +340,14 @@ views:
                       if (on.length) {
                         const last = new Date(Math.max(...on.map(s => new Date(s.attributes.boost.until))));
                         const left = Math.max(0, Math.round((last - Date.now()) / 60000));
-                        const leftTxt = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
+                        const hold = on.some(s => s.attributes.boost.kind === 'hold');  // until cancelled
+                        const leftTxt = hold ? 'until cancelled' : left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
                         const names = on.map(s => `${s.attributes.title} ${Number(s.attributes.boost.temp)}°`).join(' · ');
                         body = `<div style="display:flex;align-items:flex-end;gap:12px;margin-top:12px">
-                            <div><div style="font-size:11px;color:var(--secondary-text-color)">left</div>
+                            <div><div style="font-size:11px;color:var(--secondary-text-color)">${hold ? 'running' : 'left'}</div>
                               <div style="font-size:22px;font-weight:500;line-height:1.1">${leftTxt}</div></div>
                             <div style="margin-left:auto;text-align:right"><div style="font-size:11px;color:var(--secondary-text-color)">back to schedule</div>
-                              <div style="font-size:15px;font-weight:500">${two(last.getHours())}:${two(last.getMinutes())}</div></div></div>
+                              <div style="font-size:15px;font-weight:500">${hold ? 'when you cancel' : two(last.getHours()) + ':' + two(last.getMinutes())}</div></div></div>
                           <div style="margin-top:8px;font-size:12px;color:var(--secondary-text-color);line-height:1.5">${names}</div>`;
                       } else {
                         body = `<div style="margin-top:12px;font-size:14px">All rooms follow their schedule.</div>
@@ -359,7 +360,7 @@ views:
                         </div>${body}`;
                     ]]]
               - type: grid
-                columns: 5
+                columns: 6
                 square: false
                 cards:
                   - type: custom:button-card
@@ -392,6 +393,7 @@ views:
                             [[[
                             const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
                             const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : variables.minutes < 0 ? b.kind === 'hold'
                               : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
                             return sel ? '1px solid var(--error-color)' : '1px solid transparent';
                             ]]]
@@ -399,6 +401,7 @@ views:
                             [[[
                             const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
                             const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : variables.minutes < 0 ? b.kind === 'hold'
                               : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
                             return sel ? 'color-mix(in srgb, var(--error-color) 15%, var(--ha-card-background, var(--card-background-color)))'
                               : 'var(--ha-card-background, var(--card-background-color))';
@@ -411,6 +414,7 @@ views:
                             [[[
                             const b = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id].attributes.boost).find(x => x);
                             const sel = !!b && (variables.minutes === 0 ? b.kind === 'next'
+                              : variables.minutes < 0 ? b.kind === 'hold'
                               : b.kind === 'timed' && Math.round((new Date(b.until) / 1000 - Number(b.token)) / 60) === variables.minutes);
                             return sel ? 'var(--error-color)' : 'var(--primary-text-color)';
                             ]]]
@@ -458,6 +462,21 @@ views:
                       perform_action: script.heating_boost_all
                       data:
                         minutes: 0
+                    triggers_update: *boost_rooms
+                    styles: *boost_btn
+                  - type: custom:button-card
+                    name: "∞"
+                    label: until cancel
+                    show_icon: false
+                    show_state: false
+                    show_label: true
+                    variables:
+                      minutes: -1
+                    tap_action:
+                      action: perform-action
+                      perform_action: script.heating_boost_all
+                      data:
+                        minutes: -1
                     triggers_update: *boost_rooms
                     styles: *boost_btn
                   - type: custom:button-card

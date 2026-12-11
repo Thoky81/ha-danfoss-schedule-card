@@ -31,7 +31,7 @@ sensor:
 
 # Boost every room at once, for the "Boost · all rooms" buttons on the dashboard. Each room gets
 # its own "Warm" preset (or its highest preset if it has no Warm) for the given minutes
-# (0 = until that room's next block change), then goes back to its schedule.
+# (0 = until that room's next block change, -1 = until you cancel it), then goes back to its schedule.
 script:
   heating_boost_all:
     alias: Heating – boost all rooms
@@ -41,11 +41,11 @@ script:
     fields:
       minutes:
         name: Minutes
-        description: How long, 0 = until the next block change of each room
+        description: How long, 0 = until the next block change of each room, -1 = until cancelled
         default: 60
         selector:
           number:
-            min: 0
+            min: -1
             max: 720
             step: 15
             unit_of_measurement: min

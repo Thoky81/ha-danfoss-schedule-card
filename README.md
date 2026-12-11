@@ -141,11 +141,11 @@ Pick one or more **people** in the card editor (*Presence: people*). While **at 
 It runs in the backend, so it works without the card open: valves stay in schedule mode, the temperature is set temporarily and re-applied after the valve's own block changes, and when nobody is home anymore the room goes straight back to the schedule. The card sends these settings to the backend by itself (no Save & program needed). Services: `pyscript.climate_schedule_settings`, `pyscript.climate_schedule_home_today`.
 
 ### Boost
-**🔥 Boost** sets all valves of the card to a temperature for 30 min – 3 h, or until the next block change, then returns them to the schedule. While it runs the header shows e.g. *24.0° Boost until 16:30*, and **Cancel boost** ends it early.
+**🔥 Boost** sets all valves of the card to a temperature for 30 min – 3 h, until the next block change, or until you cancel it, then returns them to the schedule. While it runs the header shows e.g. *24.0° Boost until 16:30*, and **Cancel boost** ends it early.
 
-You can also just change the setpoint on the valve or in HA: in schedule mode the Ally keeps a manual setpoint **until its next block change** and then follows the schedule again. Boost does the same, but for a fixed time (if a block change falls inside a boost, the boost is re-applied right after it).
+You can also just change the setpoint on the valve or in HA: in schedule mode the Ally keeps a manual setpoint **until its next block change** and then follows the schedule again. Boost does the same, but for a fixed time or until cancelled (if a block change falls inside a boost, the boost is re-applied right after it).
 
-Services: `pyscript.climate_schedule_boost` (`schedule_id`, `temperature`, `minutes`, 0 = until next change) and `pyscript.climate_schedule_boost_cancel`, e.g. for an automation or a button.
+Services: `pyscript.climate_schedule_boost` (`schedule_id`, `temperature`, `minutes`, 0 = until next change, -1 = until cancelled) and `pyscript.climate_schedule_boost_cancel`, e.g. for an automation or a button.
 
 #### Boost every room at once
 One script can boost all rooms: it walks through every `pyscript.climate_schedule_*` entity and boosts each room to **its own Warm preset**, so each room keeps its own idea of warm:
@@ -178,7 +178,7 @@ script:
                 minutes: "{{ minutes | int(60) }}"
 ```
 
-`minutes: 0` boosts each room until its own next block change. A matching *cancel all* script (it calls `pyscript.climate_schedule_boost_cancel` for every room whose schedule entity has a `boost` attribute) and a ready-made **Boost · all rooms** card with *30 min / 1 h / 2 h / until next change / cancel* buttons are in the [heating dashboard example](#heating-dashboard-example).
+`minutes: 0` boosts each room until its own next block change, `minutes: -1` until you cancel it. A matching *cancel all* script (it calls `pyscript.climate_schedule_boost_cancel` for every room whose schedule entity has a `boost` attribute) and a ready-made **Boost · all rooms** card with *30 min / 1 h / 2 h / until next change / until cancelled / cancel* buttons are in the [heating dashboard example](#heating-dashboard-example).
 
 #### Tip: limit the knob on the valve
 The Ally's **Max heat setpoint limit** is 35° from the factory, so turning the knob to the end asks for 35° and keeps the valve fully open, and in schedule mode it stays that way until the next block change. Setting the limit lower (ZHA: the valve's *Max heat setpoint limit* number entity, Zigbee2MQTT: `max_heat_setpoint_limit`), e.g. to 26°, caps both the knob and HA. Keep it at or above your highest preset (usually *Warm*), otherwise a boost to that preset is cut to the limit; the chip then shows *set 26.0° (max)*. A lower limit on a single valve (e.g. 20° on one of two radiators in a room) works the same way, see *Valves with their own limits* above.
@@ -249,7 +249,7 @@ A problem is sent once it has lasted **10 minutes** (`confirm_minutes`), so a va
 | `pyscript.climate_schedule_save` | Save a schedule and program its valves (the card calls it on **Save & program**). |
 | `pyscript.climate_schedule_push` | Program the valves of a schedule again (`schedule_id`, optional `valve` for just one). **Re-sync** on the card. |
 | `pyscript.climate_schedule_delete` | Delete a schedule and put its valves back into plain setpoint mode. |
-| `pyscript.climate_schedule_boost` | Boost: `schedule_id`, `temperature`, `minutes` (0 = until the next block change). |
+| `pyscript.climate_schedule_boost` | Boost: `schedule_id`, `temperature`, `minutes` (0 = until the next block change, -1 = until cancelled). |
 | `pyscript.climate_schedule_boost_cancel` | End a running boost (`schedule_id`). |
 | `pyscript.climate_schedule_sync_time` | Set the valve clocks and check schedule mode now (ZHA valves). |
 | `pyscript.climate_schedule_settings` | Presence settings of a schedule (the card sends them by itself). |
