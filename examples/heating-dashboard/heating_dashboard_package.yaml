@@ -2,7 +2,7 @@
 # - the "Heat demand" chart: the average of how far the valves on each floor are open
 #   (or create the same as UI helpers: Settings > Devices & services > Helpers > Create helper >
 #   Combine the state of several sensors, type: arithmetic mean)
-# - the "Boost · all rooms" buttons: two scripts at the end of this file
+# - the "Boost · all rooms" card: the boost temperature (input_number) and two scripts at the end of this file
 # Put this file in /config/packages/ (configuration.yaml needs
 #   homeassistant:
 #     packages: !include_dir_named packages
@@ -29,9 +29,23 @@ sensor:
       - sensor.danfoss_kids_room_1_pi_heating_demand
       - sensor.danfoss_kids_room_2_pi_heating_demand
 
-# Boost every room at once, for the "Boost · all rooms" buttons on the dashboard. Each room gets
-# its own "Warm" preset (or its highest preset if it has no Warm) for the given minutes
-# (0 = until that room's next block change, -1 = until you cancel it), then goes back to its schedule.
+# Boost temperature for the "Boost · all rooms" card (the − / + row). No `initial`, so it keeps
+# the value you set across restarts; after the first start it sits at its minimum, set it once.
+# Keep the valves' Max heat setpoint limit at or above it, or the boost is cut to the limit.
+input_number:
+  heating_boost_temperature:
+    name: Heating boost temperature
+    icon: mdi:thermometer-chevron-up
+    min: 20
+    max: 28
+    step: 0.5
+    mode: box
+    unit_of_measurement: °C
+
+# Boost every room at once, for the "Boost · all rooms" buttons on the dashboard. Every room gets
+# the boost temperature above (or `temperature` when the script is called with one; without the
+# helper each room's own "Warm" preset) for the given minutes (0 = until that room's next block
+# change, -1 = until you cancel it), then goes back to its schedule.
 script:
   heating_boost_all:
     alias: Heating – boost all rooms
@@ -49,6 +63,15 @@ script:
             max: 720
             step: 15
             unit_of_measurement: min
+      temperature:
+        name: Temperature
+        description: Optional, this boost only; without it the Heating boost temperature helper is used
+        selector:
+          number:
+            min: 20
+            max: 28
+            step: 0.5
+            unit_of_measurement: °C
     sequence:
       - repeat:
           for_each: >-
@@ -65,7 +88,9 @@ script:
               continue_on_error: true
               data:
                 schedule_id: "{{ repeat.item | replace('pyscript.climate_schedule_', '') }}"
-                temperature: "{{ warm }}"
+                temperature: >-
+                  {% set t = temperature if temperature is defined else states('input_number.heating_boost_temperature') %}
+                  {{ t | float(warm) }}
                 minutes: "{{ minutes | int(60) }}"
 
   heating_boost_all_cancel:

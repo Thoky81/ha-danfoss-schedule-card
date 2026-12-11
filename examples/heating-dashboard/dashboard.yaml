@@ -302,8 +302,8 @@ views:
               columns: full
               rows: 5
 
-          # Boost all rooms: each room to its own Warm preset for a while, then back to its schedule.
-          # Needs the two scripts from heating_dashboard_package.yaml.
+          # Boost all rooms: every room to the boost temperature for a while, then back to its schedule.
+          # Needs the input_number and the two scripts from heating_dashboard_package.yaml.
           - type: vertical-stack
             grid_options:
               columns: 12
@@ -323,6 +323,7 @@ views:
                   - pyscript.climate_schedule_hallway
                   - pyscript.climate_schedule_bedroom
                   - pyscript.climate_schedule_kids_room
+                  - input_number.heating_boost_temperature
                   - sensor.time
                 styles:
                   card: [{padding: 16px 16px 14px}, {border-radius: 12px 12px 0 0}, {margin-bottom: 0}]
@@ -351,7 +352,7 @@ views:
                           <div style="margin-top:8px;font-size:12px;color:var(--secondary-text-color);line-height:1.5">${names}</div>`;
                       } else {
                         body = `<div style="margin-top:12px;font-size:14px">All rooms follow their schedule.</div>
-                          <div style="margin-top:6px;font-size:12px;color:var(--secondary-text-color)">Boost sets every room to its Warm preset, then returns it to the schedule.</div>`;
+                          <div style="margin-top:6px;font-size:12px;color:var(--secondary-text-color)">Boost sets every room to ${Number(states['input_number.heating_boost_temperature']?.state) || '–'}°, then returns it to the schedule.</div>`;
                       }
                       return `<div style="display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--divider-color)">
                           <ha-icon icon="mdi:fire-circle" style="--mdc-icon-size:18px;color:${on.length ? 'var(--error-color)' : '#ff8a3d'}"></ha-icon>
@@ -359,6 +360,18 @@ views:
                           <span style="margin-left:auto;font-size:12px;font-weight:500;padding:3px 9px;border-radius:6px;white-space:nowrap;color:${accent};background:color-mix(in srgb, ${accent} 15%, transparent)">${on.length ? `on · ${on.length} of ${rooms.length}` : 'off'}</span>
                         </div>${body}`;
                     ]]]
+              # the boost temperature, − / +
+              - type: tile
+                entity: input_number.heating_boost_temperature
+                name: Boost temperature
+                hide_state: true
+                color: deep-orange
+                features:
+                  - type: numeric-input
+                    style: buttons
+                features_position: inline
+                tap_action:
+                  action: none
               - type: grid
                 columns: 6
                 square: false

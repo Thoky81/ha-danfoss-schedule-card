@@ -148,7 +148,7 @@ You can also just change the setpoint on the valve or in HA: in schedule mode th
 Services: `pyscript.climate_schedule_boost` (`schedule_id`, `temperature`, `minutes`, 0 = until next change, -1 = until cancelled) and `pyscript.climate_schedule_boost_cancel`, e.g. for an automation or a button.
 
 #### Boost every room at once
-One script can boost all rooms: it walks through every `pyscript.climate_schedule_*` entity and boosts each room to **its own Warm preset**, so each room keeps its own idea of warm:
+One script can boost all rooms: it walks through every `pyscript.climate_schedule_*` entity and boosts each room to **its own Warm preset**, so each room keeps its own idea of warm (the [heating dashboard example](#heating-dashboard-example) instead uses one boost temperature for all rooms, set with − / + on the card):
 
 ```yaml
 script:
@@ -181,7 +181,7 @@ script:
 `minutes: 0` boosts each room until its own next block change, `minutes: -1` until you cancel it. A matching *cancel all* script (it calls `pyscript.climate_schedule_boost_cancel` for every room whose schedule entity has a `boost` attribute) and a ready-made **Boost · all rooms** card with *30 min / 1 h / 2 h / until next change / until cancelled / cancel* buttons are in the [heating dashboard example](#heating-dashboard-example).
 
 #### Tip: limit the knob on the valve
-The Ally's **Max heat setpoint limit** is 35° from the factory, so turning the knob to the end asks for 35° and keeps the valve fully open, and in schedule mode it stays that way until the next block change. Setting the limit lower (ZHA: the valve's *Max heat setpoint limit* number entity, Zigbee2MQTT: `max_heat_setpoint_limit`), e.g. to 26°, caps both the knob and HA. Keep it at or above your highest preset (usually *Warm*), otherwise a boost to that preset is cut to the limit; the chip then shows *set 26.0° (max)*. A lower limit on a single valve (e.g. 20° on one of two radiators in a room) works the same way, see *Valves with their own limits* above.
+The Ally's **Max heat setpoint limit** is 35° from the factory, so turning the knob to the end asks for 35° and keeps the valve fully open, and in schedule mode it stays that way until the next block change. Setting the limit lower (ZHA: the valve's *Max heat setpoint limit* number entity, Zigbee2MQTT: `max_heat_setpoint_limit`), e.g. to 26°, caps both the knob and HA. Keep it at or above your highest preset (usually *Warm*) and your boost temperature, otherwise a boost is cut to the limit; the chip then shows *set 26.0° (max)*. A lower limit on a single valve (e.g. 20° on one of two radiators in a room) works the same way, see *Valves with their own limits* above.
 
 ### Presets
 Preset names, temperatures and colors are edited in the **card editor** (dashboard edit mode → edit the card), not on the card itself. The editor shows the presets the schedule uses now; after changing them the card shows a note and **Save & program** applies them. **Undo changes** in the editor goes back to the saved presets.
