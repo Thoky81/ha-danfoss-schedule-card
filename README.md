@@ -150,6 +150,7 @@ Services: `pyscript.climate_schedule_boost` (`schedule_id`, `temperature`, `minu
 #### Boost every room at once
 One script can boost all rooms: it walks through every `pyscript.climate_schedule_*` entity and boosts each room to **its own Warm preset**, so each room keeps its own idea of warm (the [heating dashboard example](#heating-dashboard-example) instead uses one boost temperature for all rooms, set with − / + on the card):
 
+<!-- GitHub Pages (Jekyll) would read the Home Assistant templates below as Liquid: keep them raw. {% raw %} -->
 ```yaml
 script:
   heating_boost_all:
@@ -177,6 +178,7 @@ script:
                 temperature: "{{ warm }}"
                 minutes: "{{ minutes | int(60) }}"
 ```
+<!-- {% endraw %} -->
 
 `minutes: 0` boosts each room until its own next block change, `minutes: -1` until you cancel it. A matching *cancel all* script (it calls `pyscript.climate_schedule_boost_cancel` for every room whose schedule entity has a `boost` attribute) and a ready-made **Boost · all rooms** card with *30 min / 1 h / 2 h / until next change / until cancelled / cancel* buttons are in the [heating dashboard example](#heating-dashboard-example).
 
