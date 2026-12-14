@@ -20,7 +20,7 @@
  *   - {name: Comfort, temp: 23, color: "#ff8a3d"}
  */
 (() => {
-  const VERSION = '1.22.1';
+  const VERSION = '1.22.2';
   const SLOTS = 48, SLOT_MIN = 30, MAX_BLOCKS = 6, MAX_PRESETS = 8;
   const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const DEFAULT_PRESETS = [
@@ -33,7 +33,11 @@
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
   const fmt = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /* preset colours come from the backend entity (any signed-in user can save a schedule): only a
+     #hex colour ever reaches a style attribute, anything else falls back to a neutral grey */
+  const COLOR_RE = /^#[0-9a-f]{3,8}$/i;
+  const col = (c, d = '#8e8e93') => (typeof c === 'string' && COLOR_RE.test(c.trim()) ? c.trim() : d);
   const fromBlocks = (bl) => { let s = ''; bl.forEach(([start, p], i) => { const end = i + 1 < bl.length ? bl[i + 1][0] : SLOTS; s += String(p).repeat(end - start); }); return s; };
   const defaultDays = () => {
     // indexes into DEFAULT_PRESETS: 0 Eco, 1 Night, 2 Away, 3 Comfort
@@ -324,7 +328,7 @@
       if (this._gy) d0.setDate(d0.getDate() - 1);
       const start = d0.getTime(), end = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 1).getTime(); // DST-safe
       const day = (d0.getDay() + 6) % 7;
-      const key = data.presets.slice(0, 3).map((p) => `<b style="background:${p.color}"></b>`).join('');
+      const key = data.presets.slice(0, 3).map((p) => `<b style="background:${col(p.color)}"></b>`).join('');
       const head = `<div class="ghead"><span class="gt">Room temperature</span>
           <button class="gh${this._gy ? ' on' : ''}" data-gy="1">Yesterday</button><button class="gh${this._gy ? '' : ' on'}" data-gy="0">Today</button>
           <span class="sp"></span><span class="lg"><i class="kr"></i>Room</span><span class="lg"><i class="kt">${key}</i>Target</span></div>`;
@@ -344,7 +348,7 @@
       for (let c = 0; c < SLOTS; c++) {
         const p = data.presets[+data.days[day][c]], a = start + c * 1800e3;
         const gap = Math.min(1, W / SLOTS / 8), x0 = (c / SLOTS) * W + gap, x1 = ((c + 1) / SLOTS) * W - gap;
-        bars += `<rect x="${x0.toFixed(1)}" y="${Y(+p.temp).toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${(GH - Y(+p.temp)).toFixed(1)}" style="fill:${p.color}" class="${a > now ? 'eq fut' : 'eq'}"/>`;
+        bars += `<rect x="${x0.toFixed(1)}" y="${Y(+p.temp).toFixed(1)}" width="${(x1 - x0).toFixed(1)}" height="${(GH - Y(+p.temp)).toFixed(1)}" style="fill:${col(p.color)}" class="${a > now ? 'eq fut' : 'eq'}"/>`;
       }
       // room readings of this day, the last one before it carried to midnight
       const i0 = h.pts.findIndex((p) => p.t >= start), first = i0 === -1 ? h.pts.length : i0;
@@ -391,7 +395,7 @@
       const tip = gp.querySelector('.gtip');
       tip.innerHTML = `<div class="tt">${DAYS[(dt.getDay() + 6) % 7]} ${fmt(dt.getHours() * 60 + dt.getMinutes())}</div>
         <div><i class="kr"></i><b>${r != null ? r.toFixed(1) + '°' : t > m.now ? '—' : 'no data'}</b> Room${why ? ` (${esc(why.raw || '?')} since ${fmt(new Date(why.t).getHours() * 60 + new Date(why.t).getMinutes())}${why.live ? ', live' : ''})` : ''}</div>
-        <div><i style="background:${sg.color}"></i><b>${(+sg.temp).toFixed(1)}°</b> ${esc(sg.name)}${t > m.now ? ' (planned)' : ''}</div>`;
+        <div><i style="background:${col(sg.color)}"></i><b>${(+sg.temp).toFixed(1)}°</b> ${esc(sg.name)}${t > m.now ? ' (planned)' : ''}</div>`;
       tip.style.left = pct; tip.classList.toggle('flip', fx > 0.6);
       gp.classList.add('hov');
     }
@@ -412,7 +416,7 @@
         const next = i >= d0 && i <= d1 ? src.slice(0, c0) + String(this._sel).repeat(c1 - c0 + 1) + src.slice(c1 + 1) : src;
         if (next === data.days[i]) continue;
         data.days[i] = next;
-        this.shadowRoot.querySelectorAll(`.cell[data-d="${i}"]`).forEach((cell, k) => { cell.style.background = data.presets[+next[k]].color; });
+        this.shadowRoot.querySelectorAll(`.cell[data-d="${i}"]`).forEach((cell, k) => { cell.style.background = col(data.presets[+next[k]].color); });
         const n = blockCount(next, data.presets);
         const cnt = this.shadowRoot.querySelector(`.cnt[data-d="${i}"]`);
         cnt.textContent = `${n}/${MAX_BLOCKS}`; cnt.classList.toggle('over', n > MAX_BLOCKS);
@@ -447,14 +451,14 @@
       const mode = this._cfg.mode;
 
       const chips = data.presets.map((p, i) => `
-        <div class="chip${ed ? ' pick' : ''}${ed && i === this._sel ? ' on' : ''}" data-i="${i}" style="--c:${p.color}">
+        <div class="chip${ed ? ' pick' : ''}${ed && i === this._sel ? ' on' : ''}" data-i="${i}" style="--c:${col(p.color)}">
           <span class="dot"></span><span class="nm">${esc(p.name)}</span><span class="tv">${(+p.temp).toFixed(1)}°</span>
         </div>`).join('');
 
       const rows = DAYS.map((name, d) => {
         const n = blockCount(data.days[d], data.presets);
         let cells = '';
-        for (let c = 0; c < SLOTS; c++) cells += `<div class="cell${c === SLOTS - 1 ? '' : c % 12 === 11 ? ' l6' : c % 2 ? ' l1' : ' l0'}" data-d="${d}" data-c="${c}" style="background:${data.presets[+data.days[d][c]].color}"></div>`;
+        for (let c = 0; c < SLOTS; c++) cells += `<div class="cell${c === SLOTS - 1 ? '' : c % 12 === 11 ? ' l6' : c % 2 ? ' l1' : ' l0'}" data-d="${d}" data-c="${c}" style="background:${col(data.presets[+data.days[d][c]].color)}"></div>`;
         const now = d === np.day ? `<div class="now" style="left:${(np.min / 1440) * 100}%"></div>` : '';
         return `<div class="row${n > MAX_BLOCKS ? ' over' : ''}" data-d="${d}">
           <div class="dl${d === np.day ? ' today' : ''}">${name}</div>
@@ -516,7 +520,7 @@
         return `<div class="valve${why ? ' why' : ''}" title="${esc(title)}"${why ? ` data-why="${esc(id)}" role="button" tabindex="0"` : ''}><span class="sd ${cls}${retry ? ' retry' : ''}"${retry ? ` data-retry="${esc(id)}" role="button" tabindex="0"` : ''}></span>${esc(name)}${temp != null ? `<b>${(+temp).toFixed(1)}°</b>` : ''}${set}${batt}${via ? `<span class="via">${via}</span>` : ''}</div>`;
       }).join('');
 
-      const savedTxt = !ent ? 'Not saved yet' : dirty ? 'Unsaved changes' : `Saved ${ent.attributes.updated ? ent.attributes.updated.slice(5, 16).replace('T', ' ') : ''}`;
+      const savedTxt = !ent ? 'Not saved yet' : dirty ? 'Unsaved changes' : `Saved ${ent.attributes.updated ? esc(String(ent.attributes.updated).slice(5, 16).replace('T', ' ')) : ''}`;
 
       const icon = this._cfg.icon || 'mdi:thermometer';
       const rs = this._cfg.temperature_sensor && this._hass?.states[this._cfg.temperature_sensor];
@@ -527,8 +531,8 @@
       const nowHtml = boost
         ? `<b style="color:#ff453a">${(+boost.temp).toFixed(1)}°</b><div class="s">Boost until ${boost.kind === 'hold' ? 'cancelled' : (boost.kind === 'next' ? 'next change, ' : '') + untilTxt(boost.until)}</div>`
         : pst?.active
-        ? `<b style="color:${pPre?.color || 'var(--txt)'}">${(+pst.temp).toFixed(1)}°</b><div class="s">${esc(pst.preset || '')} · home</div>`
-        : `<b style="color:${data.presets[cur.p].color}">${(+cur.t).toFixed(1)}°</b><div class="s">${esc(data.presets[cur.p].name)}${cur.until ? ' until ' + cur.until : ''}</div>`;
+        ? `<b style="color:${pPre ? col(pPre.color) : 'var(--txt)'}">${(+pst.temp).toFixed(1)}°</b><div class="s">${esc(pst.preset || '')} · home</div>`
+        : `<b style="color:${col(data.presets[cur.p].color)}">${(+cur.t).toFixed(1)}°</b><div class="s">${esc(data.presets[cur.p].name)}${cur.until ? ' until ' + cur.until : ''}</div>`;
       const boostPanel = this._bo && !ed ? `
         <div class="boost">
           <div class="brow"><span class="bl">Boost to</span><button class="tb" data-b="-1">−</button><b class="bt">${this._bt.toFixed(1)}°</b><button class="tb" data-b="1">+</button></div>
@@ -553,7 +557,7 @@
         <div class="head">
           <div class="ic">${icon.includes(':') ? `<ha-icon icon="${esc(icon)}"></ha-icon>` : esc(icon)}</div>
           <div class="ttl"><div class="t">${esc(this._cfg.title)}</div>
-            <div class="s"><span class="badge ${mode}">${mode === 'ha' ? 'HA-driven' : 'On-valve schedule'}</span>${this._presenceBadge(pst)} ${savedTxt}</div></div>
+            <div class="s"><span class="badge ${esc(mode)}">${mode === 'ha' ? 'HA-driven' : 'On-valve schedule'}</span>${this._presenceBadge(pst)} ${savedTxt}</div></div>
           <div class="nowt">
             ${room ? `<div class="room" title="${esc(rs.attributes.friendly_name || this._cfg.temperature_sensor)}"><b>${room}</b><div class="s">Room</div></div>` : ''}
             <div>${nowHtml}</div>
@@ -963,12 +967,12 @@
       const rows = rooms.map((r) => {
         const A = r.e?.attributes || {}, presets = A.presets || [], s = (A.days || [])[day] || '';
         if (!r.e || s.length !== SLOTS) return `<div class="nm"><span>${esc(r.name)}</span></div><div class="strip none">${r.e ? 'no schedule' : 'backend not found'}</div><div class="tg"></div>`;
-        presets.forEach((p) => { if (!legend.has(p.name)) legend.set(p.name, p.color); });
+        presets.forEach((p) => { if (!legend.has(p.name)) legend.set(p.name, col(p.color)); });
         let segs = '', start = 0;
         for (let k = 1; k <= SLOTS; k++) {
           if (k === SLOTS || s[k] !== s[start]) {
             const p = presets[+s[start]] || { name: '?', temp: '', color: 'var(--disabled-text-color)' };
-            segs += `<span style="left:${(start / SLOTS) * 100}%;width:${((k - start) / SLOTS) * 100}%;background:${p.color}" title="${esc(`${r.name} ${fmt(start * SLOT_MIN)}–${fmt(k * SLOT_MIN)} · ${p.name} ${p.temp}°`)}"></span>`;
+            segs += `<span style="left:${(start / SLOTS) * 100}%;width:${((k - start) / SLOTS) * 100}%;background:${col(p.color, 'var(--disabled-text-color)')}" title="${esc(`${r.name} ${fmt(start * SLOT_MIN)}–${fmt(k * SLOT_MIN)} · ${p.name} ${p.temp}°`)}"></span>`;
             start = k;
           }
         }

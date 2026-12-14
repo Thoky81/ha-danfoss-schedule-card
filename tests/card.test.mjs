@@ -561,6 +561,21 @@ test('timeline: missing backend entity says so instead of crashing', () => {
   assert.match(q('.strip').textContent, /backend not found/);
 });
 
+test('a hostile preset colour, mode or saved time never reaches the markup', () => {
+  const w = env();
+  const bad = '"><img src=x onerror=alert(1)>';
+  const presets = [{ name: 'Comfort', temp: 22, color: bad }, P[1], { name: 'Warm', temp: 23, color: 'red;background:url(x)' }];
+  const { hass } = hassWith(saved({ presets, updated: '2026-12-14T10:00:00<img src=x>' }));
+  const { R } = mount(w, { mode: '"><img src=x onerror=alert(1)>' }, hass);
+  assert.equal(R.querySelectorAll('img').length, 0);
+  assert.equal(R.querySelectorAll('[onerror]').length, 0);
+  assert.ok([...R.querySelectorAll('[style]')].every((e) => !e.getAttribute('style').includes('url(')));
+  assert.equal(R.querySelector('.cell[data-d="0"][data-c="0"]').style.background, 'rgb(142, 142, 147)'); // grey fallback
+  const tl = mountTL(env(), { rooms: ['living_room'] }, { 'pyscript.climate_schedule_living_room': saved({ presets }) });
+  assert.equal(tl.R.querySelectorAll('img').length, 0);
+  assert.equal(tl.R.querySelectorAll('[onerror]').length, 0);
+});
+
 let failed = 0;
 for (const [name, fn] of tests) {
   try { await fn(); console.log(`ok   ${name}`); } catch (e) { failed++; console.log(`FAIL ${name}\n     ${e.message}`); }

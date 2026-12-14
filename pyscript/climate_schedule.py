@@ -319,6 +319,16 @@ def zha_cmd(ieee, command, params=None):
 CLOCK_RULES = ("time_zone", "dst_start", "dst_end", "dst_shift")
 
 
+COLOR_RE = re.compile(r"^#[0-9a-fA-F]{3,8}$")
+DEFAULT_COLOR = "#888888"
+
+
+def safe_color(c):
+    """Preset colours end up in the card's style attributes: store only #hex colours."""
+    c = str(c or "").strip()
+    return c if COLOR_RE.match(c) else DEFAULT_COLOR
+
+
 def clock_rec(sid, eid):
     return (SCHEDULES.get(sid, {}).get("clock") or {}).get(eid) or {}
 
@@ -331,14 +341,15 @@ def clock_due(sid, eid):
 def sync_time_zha(sid, eid, ieee):
     """Each attribute is one Zigbee message with ZHA: write the zone/DST rules only when the valve
     doesn't have them yet (first time, after a battery change, a new year's DST dates), then the time."""
-    vals = _zigbee_time(str(hass.config.time_zone))
+    # ZoneInfo may read the zone file from disk: off the event loop, like the store reads/writes
+    vals = task.executor(_zigbee_time, str(hass.config.time_zone))
     rec = clock_rec(sid, eid)
     todo = [(n, a) for n, a in TIME_ATTRS if n in CLOCK_RULES and rec.get(n) != vals[n]]
     if todo or not rec.get("status"):
         todo.append(("time_status", 1))
     todo.append(("time", 0))
     for name, attr in todo:
-        value = _zigbee_time(str(hass.config.time_zone))["time"] if name == "time" else vals[name]  # time: fresh
+        value = task.executor(_zigbee_time, str(hass.config.time_zone))["time"] if name == "time" else vals[name]  # time: fresh
         service.call(
             "zha", "set_zigbee_cluster_attribute", blocking=True,
             ieee=ieee, endpoint_id=ENDPOINT, cluster_id=TIME_CLUSTER,
@@ -1164,7 +1175,7 @@ fields:
         "title": title or old.get("title") or schedule_id,
         "climates": climates,
         "presets": [{"name": p.get("name", f"P{i}"), "temp": float(p["temp"]),
-                     "color": p.get("color", "#888")} for i, p in enumerate(presets)],
+                     "color": safe_color(p.get("color"))} for i, p in enumerate(presets)],
         "days": days,
         "mode": mode if mode in ("native", "ha") else "native",
         "oper_mode": int(oper_mode),
