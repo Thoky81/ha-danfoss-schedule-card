@@ -2,7 +2,7 @@
 
 # Danfoss Ally week schedule (ZHA / Zigbee2MQTT + pyscript)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration)
 [![Buy me a beer](https://img.shields.io/badge/Buy%20me%20a%20beer-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/T6Y62BTXSZ)
 
 Paint a week schedule for your Danfoss Ally radiator valves on a dashboard card. The schedule is kept in Home Assistant and written **into the valves** (ZCL Thermostat `SetWeeklySchedule`), so the valves keep following it even when Home Assistant or Zigbee is down.
@@ -45,14 +45,12 @@ Copy [`pyscript/climate_schedule.py`](pyscript/climate_schedule.py) to `/config/
 ## 2. Install the card
 
 ### Marketplace (Home Assistant 2026.11 and later)
-1. **Settings → Marketplace → Add from link** (adding a repository by link needs a GitHub account connected in the Marketplace).
-2. Paste `https://github.com/Thoky81/ha-danfoss-schedule-card` and install **Danfoss Schedule Card**.
-3. Reload the browser page. The dashboard resource is added automatically.
+1. **Settings → Marketplace**, search for **Danfoss Schedule Card** → **Install**.
+2. Reload the browser page. The dashboard resource is added automatically.
 
 ### HACS (Home Assistant 2026.10 and older)
-1. HACS → ⋮ → **Custom repositories**
-2. Add `https://github.com/Thoky81/ha-danfoss-schedule-card`, type **Dashboard** (older HACS: **Lovelace**)
-3. Install **Danfoss Schedule Card**, then reload the browser page (HACS adds the dashboard resource automatically)
+1. Open HACS, search for **Danfoss Schedule Card** → **Download**
+2. Reload the browser page (HACS adds the dashboard resource automatically)
 
 ### Manual
 1. Download `dist/danfoss-schedule-card.js` to `/config/www/danfoss-schedule-card.js`

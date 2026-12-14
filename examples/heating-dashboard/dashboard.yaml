@@ -34,6 +34,8 @@ button_card_templates:
       tile: |
         [[[
         const v = variables, A = (entity && entity.attributes) || {};
+        const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);  // text from the schedule entity -> safe HTML
+        const safeColor = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : 'var(--disabled-text-color)';  // only #hex colours
         const presets = A.presets || [], days = A.days || [], status = A.status || {};
         const two = n => String(n).padStart(2, '0');
         const hm = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -51,9 +53,9 @@ button_card_templates:
         const startAt = new Date(now.getTime() - sinceMin * 60000);
         const byName = n => presets.find(p => p.name === n);
         const ps = A.presence_state || {};
-        let pre = presets[pi], label = pre ? pre.name : '–', color = pre ? pre.color : 'var(--disabled-text-color)';
+        let pre = presets[pi], label = pre ? pre.name : '–', color = pre ? safeColor(pre.color) : 'var(--disabled-text-color)';
         if (A.boost) { label = 'Boost'; color = '#ff453a'; }
-        else if (ps.active && byName(ps.preset)) { pre = byName(ps.preset); label = `${pre.name} · home`; color = pre.color; }
+        else if (ps.active && byName(ps.preset)) { pre = byName(ps.preset); label = `${pre.name} · home`; color = safeColor(pre.color); }
         else if ((v.presence || []).length) label += ' · presence';
         const vs = (v.climates || []).map(id => {
           const c = states[id], off = !c || c.state === 'unavailable', st = status[id] || {};
@@ -87,14 +89,14 @@ button_card_templates:
         const allOff = vs.length && vs.every(x => x.off);
         const pctTxt = allOff ? 'offline' : vs.map(x => x.off ? 'off' : x.d == null ? '?' : Math.round(x.d)).join(' · ') + (vs.some(x => !x.off) ? ' %' : '');
         const bars = vs.map(x => x.off
-          ? `<div title="${x.name}: offline" style="flex:1;height:6px;border-radius:3px;opacity:.7;background:repeating-linear-gradient(45deg,var(--error-color) 0 3px,transparent 3px 6px)"></div>`
-          : `<div title="${x.name}: ${x.d == null ? '?' : Math.round(x.d) + ' % open'}" style="flex:1;height:6px;border-radius:3px;background:var(--secondary-background-color);overflow:hidden"><div style="height:100%;width:${x.d || 0}%;background:${x.err ? 'var(--error-color)' : '#ff8a3d'}"></div></div>`).join('');
+          ? `<div title="${esc(x.name)}: offline" style="flex:1;height:6px;border-radius:3px;opacity:.7;background:repeating-linear-gradient(45deg,var(--error-color) 0 3px,transparent 3px 6px)"></div>`
+          : `<div title="${esc(x.name)}: ${x.d == null ? '?' : Math.round(x.d) + ' % open'}" style="flex:1;height:6px;border-radius:3px;background:var(--secondary-background-color);overflow:hidden"><div style="height:100%;width:${x.d || 0}%;background:${x.err ? 'var(--error-color)' : '#ff8a3d'}"></div></div>`).join('');
         const ic = (icon) => `<ha-icon icon="${icon}" style="--mdc-icon-size:13px;flex:none;margin-top:-1px"></ha-icon>`;
         return `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
-            <span style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:62%">${v.title}</span>
+            <span style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:62%">${esc(v.title)}</span>
             <span style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:${sec};white-space:nowrap;overflow:hidden;min-width:0">
-              <span style="width:8px;height:8px;border-radius:50%;flex:none;background:${color}"></span><span style="overflow:hidden;text-overflow:ellipsis">${label}</span></span>
+              <span style="width:8px;height:8px;border-radius:50%;flex:none;background:${color}"></span><span style="overflow:hidden;text-overflow:ellipsis">${esc(label)}</span></span>
           </div>
           <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:8px;margin-top:6px">
             <div style="min-width:0">
@@ -111,7 +113,7 @@ button_card_templates:
             <div style="display:flex;gap:3px;flex:1;min-width:20px">${bars}</div>
             <span style="flex:none;font-weight:600;color:${offs.length ? 'var(--error-color)' : 'var(--primary-text-color)'}">${pctTxt}</span>
           </div>
-          ${hint ? `<div style="font-size:11px;margin-top:5px;color:${hintColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${hint}</div>` : ''}`;
+          ${hint ? `<div style="font-size:11px;margin-top:5px;color:${hintColor};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(hint)}</div>` : ''}`;
         ]]]
 
 views:
@@ -334,6 +336,7 @@ views:
                   c: |
                     [[[
                       const rooms = Object.keys(states).filter(id => id.startsWith('pyscript.climate_schedule_')).map(id => states[id]);
+                      const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);  // text from the schedule entity -> safe HTML
                       const on = rooms.filter(s => s.attributes.boost);
                       const two = n => String(n).padStart(2, '0');
                       const accent = on.length ? 'var(--error-color)' : 'var(--secondary-text-color)';
@@ -343,7 +346,7 @@ views:
                         const left = Math.max(0, Math.round((last - Date.now()) / 60000));
                         const hold = on.some(s => s.attributes.boost.kind === 'hold');  // until cancelled
                         const leftTxt = hold ? 'until cancelled' : left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
-                        const names = on.map(s => `${s.attributes.title} ${Number(s.attributes.boost.temp)}°`).join(' · ');
+                        const names = on.map(s => `${esc(s.attributes.title)} ${Number(s.attributes.boost.temp)}°`).join(' · ');
                         body = `<div style="display:flex;align-items:flex-end;gap:12px;margin-top:12px">
                             <div><div style="font-size:11px;color:var(--secondary-text-color)">${hold ? 'running' : 'left'}</div>
                               <div style="font-size:22px;font-weight:500;line-height:1.1">${leftTxt}</div></div>
@@ -799,6 +802,7 @@ views:
               t: |
                 [[[
                 const sec = 'var(--secondary-text-color)';
+                const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);  // entity names -> safe HTML
                 const two = n => String(n).padStart(2, '0');
                 const now = new Date();
                 const when = d => (d.toDateString() === now.toDateString() ? '' : `${d.getDate()}.${d.getMonth() + 1}. `) + `${two(d.getHours())}:${two(d.getMinutes())}`;
@@ -838,7 +842,7 @@ views:
                 const th = 'text-align:left;font-weight:500;font-size:11.5px;color:' + sec + ';padding:6px 8px;border-bottom:1px solid var(--divider-color);white-space:nowrap';
                 const td = 'padding:7px 8px;border-bottom:1px solid var(--divider-color);white-space:nowrap';
                 const body = rows.map(r => `<tr>
-                  <td style="${td}"><span style="font-weight:500">${r.name}</span> <span style="font-size:10.5px;color:${sec};margin-left:3px">${r.via}</span></td>
+                  <td style="${td}"><span style="font-weight:500">${esc(r.name)}</span> <span style="font-size:10.5px;color:${sec};margin-left:3px">${r.via}</span></td>
                   <td style="${td}">${r.bat == null ? `<span style="color:${sec}">–</span>` : `<span style="display:inline-block;width:46px;height:7px;border-radius:4px;background:var(--secondary-background-color);vertical-align:middle;margin-right:7px;overflow:hidden"><span style="display:block;height:100%;width:${r.bat}%;background:${batCol(r.bat)}"></span></span>${Math.round(r.bat)} %`}</td>
                   <td style="${td}">${r.err.length ? `<span style="color:var(--error-color)">● ${r.err.join(', ')}</span>` : r.note.length ? `<span style="color:var(--warning-color)">● ${r.note.join(', ')}</span>` : `<span style="color:var(--success-color)">●</span> ok`}</td>
                   <td style="${td};text-align:right">${r.open == null ? `<span style="color:${sec}">–</span>` : Math.round(r.open) + ' %'}</td>
@@ -851,7 +855,7 @@ views:
                     ${pill(rows.length + ' valves', 'var(--primary-text-color)')}
                     ${pill(bad.length ? bad.length + (bad.length === 1 ? ' error' : ' errors') : 'no errors', bad.length ? 'var(--error-color)' : 'var(--success-color)')}
                     ${win.length ? pill(win.length + (win.length === 1 ? ' window open' : ' windows open'), 'var(--warning-color)') : ''}
-                    ${low ? pill(`lowest battery: ${low.name} ${Math.round(low.bat)} %`, batCol(low.bat)) : ''}
+                    ${low ? pill(`lowest battery: ${esc(low.name)} ${Math.round(low.bat)} %`, batCol(low.bat)) : ''}
                   </div>
                   <div style="overflow-x:auto">
                   <table style="width:100%;border-collapse:collapse;font-size:13px">
